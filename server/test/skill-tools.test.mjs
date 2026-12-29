@@ -146,6 +146,42 @@ test('技能原文解析：个人写法变体（无括号名称、别名标签�
   const untitled = skillTools.parseSkillText('施法时间：1动作\n释放难度：10\n效果：没有名称的法术', 'mofa', schema.professions);
   assert.equal(untitled.name, '');
   assert.ok(untitled.warnings.some(text => text.includes('技能名称')));
+
+  const parenTagMage = skillTools.parseSkillText([
+    '全村最好的剑',
+    '信仰、传说、冒险、解构、民俗（？）、剑',
+    '施法时间：1次要动作',
+    '施法距离：触及距离',
+    '施法难度：30',
+    '持续时间：24小时',
+    '临时制造一把村·好·剑。',
+  ].join('\n'), 'mofa', schema.professions);
+  assert.equal(parenTagMage.name, '全村最好的剑');
+  assert.equal(parenTagMage.fields['特征'], '信仰、传说、冒险、解构、民俗（？）、剑');
+  assert.equal(parenTagMage.fields['效果'], '临时制造一把村·好·剑。');
+  assert.deepEqual(parenTagMage.warnings, []);
+
+  const spaceAndAliasMage = skillTools.parseSkillText([
+    '【星辉束缚】',
+    '法术特征：传承 元素 控制 领域 束缚 仪式',
+    '施法时间：1动作',
+    '施法距离：30米',
+    '释放难度：20',
+    '持续时间：3回合',
+    '以星光锁链束缚目标。',
+  ].join('\n'), 'mofa', schema.professions);
+  assert.equal(spaceAndAliasMage.fields['特征'], '传承、元素、控制、领域、束缚、仪式');
+  assert.equal(spaceAndAliasMage.fields['效果'], '以星光锁链束缚目标。');
+
+  const spaceLineMage = skillTools.parseSkillText([
+    '【测试星坠】',
+    '传承 元素 火焰 范围 爆发 仪式',
+    '施法时间：1动作',
+    '释放难度：25',
+    '召唤流星。',
+  ].join('\n'), 'mofa', schema.professions);
+  assert.equal(spaceLineMage.fields['特征'], '传承、元素、火焰、范围、爆发、仪式');
+  assert.equal(spaceLineMage.fields['效果'], '召唤流星。');
   const unknown = skillTools.parseSkillText('【未知职业】', 'nope', schema.professions);
   assert.ok(unknown.warnings.length);
   for (const code of ['wuzhe', 'keji', 'qiyue', 'mofa', 'yineng', 'miqi']) {

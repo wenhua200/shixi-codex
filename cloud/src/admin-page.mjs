@@ -744,7 +744,7 @@ tbody tr:hover td { background: rgba(255,252,244,.6); }
   }
   var SKILL_PARSE_CONFIG = {
     wuzhe: {
-      labels: withSkillNotes({ '特征': '特征', '学习条件': '需求', '需求': '需求', '使用条件': '需求', '被动效果': '被动效果', '被动': '被动效果', '主动效果': '主动效果', '主动': '主动效果', '效果': '主动效果' }, 'ps'),
+      labels: withSkillNotes({ '特征': '特征', '技能特征': '特征', '标签': '特征', '词条': '特征', '学习条件': '需求', '需求': '需求', '使用条件': '需求', '被动效果': '被动效果', '被动': '被动效果', '主动效果': '主动效果', '主动': '主动效果', '效果': '主动效果' }, 'ps'),
       tags: '特征', description: '描述', body: '主动效果', multiline: { '需求': true }, numbered: '主动效果',
       missing: [['主动效果', '未识别到主动效果或效果正文，请确认粘贴的内容。']]
     },
@@ -760,7 +760,8 @@ tbody tr:hover td { background: rgba(255,252,244,.6); }
     },
     mofa: {
       labels: withSkillNotes({
-        '特征': '特征', '施法时间': '施法时间', '施法距离': '施法距离', '其他条件': '其他条件', '前提条件': '其他条件',
+        '特征': '特征', '法术特征': '特征', '魔法特征': '特征', '技能特征': '特征', '标签': '特征', '词条': '特征',
+        '施法时间': '施法时间', '施法距离': '施法距离', '其他条件': '其他条件', '前提条件': '其他条件',
         '释放难度': '释放难度', '施法难度': '释放难度', '施放难度': '释放难度', '持续时间': '持续时间', '效果': '效果',
         '相关法术': '相关法术&备注', '相关法术&备注': '相关法术&备注', '相关法术＆备注': '相关法术&备注', '相关法术与备注': '相关法术&备注'
       }, '相关法术&备注'),
@@ -768,12 +769,12 @@ tbody tr:hover td { background: rgba(255,252,244,.6); }
       missing: [['释放难度', '未识别到释放难度（兼容原文的「施法难度 / 施放难度」）。'], ['效果', '未识别到效果正文，请确认粘贴的内容。']]
     },
     yineng: {
-      labels: withSkillNotes({ '特征': '特征', '学习条件': '学习条件', '学派': '学派', '被动效果': '被动效果', '被动': '被动效果', '主动效果': '主动效果', '主动': '主动效果', '效果': '主动效果' }, 'ps'),
+      labels: withSkillNotes({ '特征': '特征', '技能特征': '特征', '标签': '特征', '词条': '特征', '学习条件': '学习条件', '学派': '学派', '被动效果': '被动效果', '被动': '被动效果', '主动效果': '主动效果', '主动': '主动效果', '效果': '主动效果' }, 'ps'),
       tags: '特征', description: null, body: '主动效果', multiline: { '学习条件': true }, school: '学派',
       missing: [['主动效果', '未识别到主动效果，请确认粘贴的内容。']]
     },
     miqi: {
-      labels: withSkillNotes({ '品质': '品质', '特征': '特征', '来源': '来源', '铸造魂力': '铸造魂力', '消耗': '消耗', '冷却': '冷却', '效果': '效果' }, 'ps'),
+      labels: withSkillNotes({ '品质': '品质', '特征': '特征', '技能特征': '特征', '标签': '特征', '词条': '特征', '来源': '来源', '铸造魂力': '铸造魂力', '消耗': '消耗', '冷却': '冷却', '效果': '效果' }, 'ps'),
       derived: { '铸造生命': { key: '铸造魂力', prefix: '生命：' } },
       tags: '特征', description: null, body: '效果', multiline: {},
       missing: [['效果', '未识别到效果正文，请确认粘贴的内容。']]
@@ -860,24 +861,46 @@ tbody tr:hover td { background: rgba(255,252,244,.6); }
     return Boolean(line) && Boolean(sParseFieldLine(line, config, roleOf));
   }
 
+  function sStripTagParens(value) {
+    return String(value || '').replace(/(?:（[^（）]{1,12}）|\([^()]{1,12}\))/g, '');
+  }
+
+  function sUnwrapOuterTagParens(value) {
+    var textVal = sCleanLine(value).replace(/[。．.]\s*$/, '');
+    if (textVal.length > 2 && ((textVal.charAt(0) === '（' && textVal.charAt(textVal.length - 1) === '）') || (textVal.charAt(0) === '(' && textVal.charAt(textVal.length - 1) === ')'))) {
+      var inner = textVal.slice(1, -1).trim();
+      if (/[、,，;；·\s]/.test(inner)) return inner;
+    }
+    return textVal;
+  }
+
   function sLooksLikeTagLine(line) {
-    var value = sCleanLine(line).replace(/[。．.]\s*$/, '');
-    if (!value || value.length > 30) return false;
-    if (/[：:。！？!?；;]/.test(value)) return false;
-    var parts = value.split(/[、,，;；]+/).map(function (part) { return part.trim(); }).filter(Boolean);
+    var value = sUnwrapOuterTagParens(line);
+    if (!value || value.length > 60) return false;
+    var stripped = sStripTagParens(value);
+    if (!stripped || /[：:。！？!?；;]/.test(stripped)) return false;
+    var hasDelim = /[、,，·]/.test(value);
+    var parts = (hasDelim ? value.split(/[、,，·]+/) : value.split(/\s+/)).map(function (part) { return part.trim(); }).filter(Boolean);
     if (parts.length < 2) return false;
-    return parts.every(function (part) { return part.length <= 8; });
+    var maxCore = hasDelim && /[、·]/.test(value) ? 10 : 8;
+    return parts.every(function (part) {
+      var core = sStripTagParens(part).trim();
+      return core.length >= 1 && core.length <= maxCore && part.length <= 16;
+    });
   }
 
   function sIsShortTagLine(line) {
-    var value = sCleanLine(line);
-    return Boolean(value) && value.length <= 12 && !/[。！？!?；;：:、,，]/.test(value);
+    var value = sCleanLine(line).replace(/[。．.]\s*$/, '');
+    var stripped = sStripTagParens(value).trim();
+    return Boolean(stripped) && stripped.length <= 10 && value.length <= 16 && !/[。！？!?；;：:、,，]/.test(stripped);
   }
 
   function sNormalizeTagLines(lines) {
     var tags = [];
     lines.forEach(function (line) {
-      sCleanLine(line).replace(/[。．.]\s*$/, '').split(/[、,，;；\s]+/).forEach(function (part) {
+      var textVal = sUnwrapOuterTagParens(line);
+      var splitter = /[、,，;；·]/.test(textVal) ? /[、,，;；·]+/ : /\s+/;
+      textVal.split(splitter).forEach(function (part) {
         var tag = part.trim();
         if (tag && tags.indexOf(tag) < 0) tags.push(tag);
       });
