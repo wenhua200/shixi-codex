@@ -1768,7 +1768,7 @@ async function route(request, env, ctx, url, path) {
 
 const UPDATE_CACHE_CONTROL = new Map([
   ['/updates/manifest.json', 'no-cache'],
-  ['/updates/index.html', 'public, max-age=300'],
+  ['/updates/index.html', 'no-cache'],
 ]);
 
 async function handleUpdateRequest(request, env, path, method) {
@@ -1790,6 +1790,12 @@ async function handleUpdateRequest(request, env, path, method) {
     }
     const headers = new Headers(assetResponse.headers);
     headers.set('Cache-Control', cacheControl);
+    if (path === '/updates/index.html') {
+      // Serve raw bytes as octet-stream so Cloudflare HTML rewriters (e.g. Web Analytics beacon)
+      // never inject scripts into the hotfix payload and break SHA-256 verification.
+      headers.set('Content-Type', 'application/octet-stream');
+      headers.set('X-Content-Type-Options', 'nosniff');
+    }
     return applyCors(new Response(assetResponse.body, {
       status: assetResponse.status,
       statusText: assetResponse.statusText,

@@ -7760,12 +7760,27 @@
   function toast(message, type = 'success', duration = 2800) {
     const region = $('#toastRegion');
     if (!region) return;
+    if (typeof region.showPopover === 'function') {
+      if (!region.hasAttribute('popover')) region.setAttribute('popover', 'manual');
+      try {
+        if (region.matches(':popover-open')) region.hidePopover();
+        region.showPopover();
+      } catch (error) { /* ignore if popover promotion is unavailable */ }
+    }
     const node = document.createElement('div');
     node.className = 'toast' + (type === 'error' ? ' error' : '');
     node.setAttribute('role', type === 'error' ? 'alert' : 'status');
     node.innerHTML = `${icon(type === 'error' ? 'info' : 'check')}<span>${esc(message)}</span>`;
     region.appendChild(node);
-    setTimeout(() => { node.classList.add('out'); setTimeout(() => node.remove(), 260); }, duration);
+    setTimeout(() => {
+      node.classList.add('out');
+      setTimeout(() => {
+        node.remove();
+        if (!region.childElementCount && typeof region.hidePopover === 'function') {
+          try { if (region.matches(':popover-open')) region.hidePopover(); } catch (error) { /* ignore */ }
+        }
+      }, 260);
+    }, duration);
   }
 
   function renderRoute(options = {}) {

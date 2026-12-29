@@ -1144,9 +1144,10 @@ test('热更静态资源：ASSETS 转发、CORS 与缓存头', async () => {
 
   const index = await call('/updates/index.html', { env: assetEnv, client: false });
   assert.equal(index.status, 200);
-  assert.match(index.headers.get('content-type'), /text\/html/);
+  assert.equal(index.headers.get('content-type'), 'application/octet-stream');
+  assert.equal(index.headers.get('x-content-type-options'), 'nosniff');
   assert.equal(index.headers.get('access-control-allow-origin'), '*');
-  assert.equal(index.headers.get('cache-control'), 'public, max-age=300');
+  assert.equal(index.headers.get('cache-control'), 'no-cache');
   assert.match(index.text, /时隙卡册/);
 
   const preflight = await call('/updates/manifest.json', {

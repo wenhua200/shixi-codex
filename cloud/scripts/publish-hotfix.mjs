@@ -42,11 +42,12 @@ function main() {
   const version = args.version || packageVersion;
   if (!version) throw new Error('无法确定热更版本号');
   const notes = args.notes || `时隙卡册 ${version} 热更新`;
-  const minCoreVersion = args['min-core'] || version;
+  const minCoreVersion = args['min-core'] || packageVersion || version;
 
   // Rebuild the single-file frontend into both the workspace root and the static update origin.
   const built = spawnSync(process.execPath, ['src/build.mjs'], {
     cwd: appRoot,
+    env: { ...process.env, SHIXI_HOTFIX_VERSION: version },
     encoding: 'utf8',
     maxBuffer: 64 * 1024 * 1024,
     windowsHide: true,
@@ -78,7 +79,7 @@ function main() {
     schemaVersion: 1,
     hotfix: {
       version,
-      coreVersion: version,
+      coreVersion: packageVersion || version,
       minCoreVersion,
       sha256,
       sizeBytes,
@@ -109,8 +110,13 @@ function main() {
     console.log('已跳过部署（--no-deploy）');
     return;
   }
+  const deployEnv = { ...process.env };
+  if (!String(deployEnv.NODE_OPTIONS || '').includes('dns-result-order')) {
+    deployEnv.NODE_OPTIONS = [deployEnv.NODE_OPTIONS, '--dns-result-order=ipv4first'].filter(Boolean).join(' ');
+  }
   const deployed = spawnSync('npx', ['--yes', 'wrangler', 'deploy'], {
     cwd: cloudRoot,
+    env: deployEnv,
     stdio: 'inherit',
     shell: process.platform === 'win32',
     windowsHide: true,

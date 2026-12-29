@@ -1064,6 +1064,8 @@ dialog.modal-small { width: min(440px, calc(100vw - 28px)); }
 .xlsx-report-clean svg { width: 16px; height: 16px; flex: 0 0 auto; color: #5d8a36; }
 
 .toast-region { position: fixed; z-index: 200; right: 24px; bottom: 24px; display: flex; flex-direction: column; gap: 8px; align-items: flex-end; pointer-events: none; }
+.toast-region[popover] { margin: 0; padding: 0; border: 0; background: transparent; overflow: visible; inset: auto 24px 24px auto; }
+.toast-region[popover]:not(:popover-open) { display: none; }
 .toast { display: flex; align-items: center; gap: 9px; max-width: min(390px, calc(100vw - 32px)); padding: 10px 15px; color: #f8f6e9; background: #123d35; border: 1px solid rgba(255,255,255,.1); border-radius: 12px; box-shadow: 0 15px 35px rgba(6, 25, 21, .25); font-size: 12.5px; line-height: 1.6; pointer-events: auto; animation: toastIn .25s var(--ease) both; }
 .toast svg { width: 17px; height: 17px; color: var(--lime); flex: 0 0 auto; }
 .toast.error { background: #6d322e; }
@@ -1330,6 +1332,7 @@ dialog.modal-small { width: min(440px, calc(100vw - 28px)); }
   .stat-edit-row { grid-template-columns: minmax(0, 1fr) 85px 31px; gap: 5px; }
   .ledger-entry-row { grid-template-columns: minmax(0, 1fr) 92px 31px; gap: 5px; }
   .toast-region { right: 12px; bottom: 12px; }
+  .toast-region[popover] { inset: auto 12px 12px auto; }
   .section-block-head { align-items: flex-start; flex-direction: column; gap: 9px; }
   .section-block-head p { margin-left: 0; }
 }
