@@ -364,6 +364,13 @@ test('只读角色卡与小队成员卡：合并标志物给予法术并改为�
   assert.ok(partySource.includes('readonlyGrantedOwnerLabel'), 'renderPartyMemberCard 应显示给予法术的来源');
   assert.ok(partySource.includes('readonlyGrantedStatus'), 'renderPartyMemberCard 应显示给予法术的装载/装配状态');
 
+  const openViewerStart = appSource.indexOf('async function openCloudShareViewer(codeInput)');
+  const openViewerEnd = appSource.indexOf('function openJoinPartyForm(', openViewerStart);
+  assert.ok(openViewerStart > 0 && openViewerEnd > openViewerStart, '应能定位 openCloudShareViewer 函数');
+  const openViewerSource = appSource.slice(openViewerStart, openViewerEnd);
+  assert.ok(openViewerSource.includes('client.getSharedCard(code)'), '程序内打开只读角色卡应计入云端浏览量');
+  assert.equal(openViewerSource.includes('noCount: true'), false, '程序内打开只读角色卡不应传 noCount: true 跳过浏览量计数');
+
   const helperStart = appSource.indexOf('function readonlyGrantedOwnerLabel(entry)');
   const viewerStart = appSource.indexOf('function renderCloudShareViewerHtml(viewer)');
   const viewerEnd = appSource.indexOf('function bindEvents()', viewerStart);

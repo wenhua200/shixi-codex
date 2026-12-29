@@ -1,19 +1,19 @@
 {
   "schemaVersion": 1,
   "hotfix": {
-    "version": "0.4.1+1",
-    "coreVersion": "0.4.1+1",
+    "version": "0.4.1+2",
+    "coreVersion": "0.4.1+2",
     "minCoreVersion": "0.4.1",
-    "sha256": "b38c943ef195cf9e15d31b5a4dd63b585b1276dbe4d872059bbb742b7b53564d",
-    "sizeBytes": 1779564,
+    "sha256": "2f8c3bc47d901486b1df6d2f8829c4d515c47a64496ad06d8320c5d93e0fd431",
+    "sizeBytes": 1780190,
     "url": "https://not-don-quixote.kdns.fr/updates/index.html",
-    "notes": "只读角色卡新增标志物/基盘给予的技能展示，技能、特性与行囊取消字数截断并支持点击展开完整详情",
-    "publishedAt": "2026-12-29T06:56:36.394Z"
+    "notes": "只读角色卡新增标志物/基盘给予的技能展示，技能/特性/行囊支持点击展开完整详情，程序内浏览云端角色卡同步计入浏览量",
+    "publishedAt": "2026-12-29T07:03:24.480Z"
   },
   "installer": {
     "version": "0.4.1",
     "notes": "内置前端热更新与大版本更新提醒底座，修复魔法原文特征解析",
     "releaseUrl": "https://github.com/wenhua200/shixi-codex/releases/latest",
-    "publishedAt": "2026-12-29T06:56:36.394Z"
+    "publishedAt": "2026-12-29T07:03:24.480Z"
   }
 }

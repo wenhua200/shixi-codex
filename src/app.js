@@ -12626,7 +12626,7 @@
     renderRosterDialog();
     if (dialog && !dialog.open) { try { dialog.showModal(); } catch (error) { /* already open */ } }
     try {
-      const data = await client.getSharedCard(code, { noCount: true });
+      const data = await client.getSharedCard(code);
       const share = data && data.share ? data.share : null;
       if (!share || !share.card || typeof share.card !== 'object' || Array.isArray(share.card)) throw new Error('云端角色卡内容不完整。');
       const viewer = ui.roster.viewer;
@@ -12635,6 +12635,18 @@
       viewer.loading = false;
       viewer.error = '';
       viewer.previewIndex = -1;
+      const nextViews = Number(share.views);
+      if (Number.isFinite(nextViews)) {
+        const listed = Array.isArray(ui.roster.items) ? ui.roster.items.find(item => item && item.code === code) : null;
+        if (listed && listed.views !== nextViews) {
+          listed.views = nextViews;
+          if (activeRoute === 'roster' && ui.roster.tab !== 'parties') renderRoute({ keepScroll: true });
+        }
+        const mine = ui.cloud && ui.cloud.share && Array.isArray(ui.cloud.share.myShares)
+          ? ui.cloud.share.myShares.find(item => item && item.code === code)
+          : null;
+        if (mine) mine.views = nextViews;
+      }
     } catch (error) {
       const viewer = ui.roster.viewer;
       if (!viewer || viewer.code !== code) return;
