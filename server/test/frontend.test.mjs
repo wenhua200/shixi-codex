@@ -354,6 +354,51 @@ test('角色一览与跑团小队：云端接口、只读角色卡弹窗与 GM �
   for (const usage of usages) assert.match(usage, /SERVER_ACTIVE_KEY/);
 });
 
+test('只读角色卡与小队成员卡：合并标志物给予法术并改为可展开完整详情', () => {
+  const partyStart = appSource.indexOf('function renderPartyMemberCard(member)');
+  const partyEnd = appSource.indexOf('function renderPartyListPane()', partyStart);
+  assert.ok(partyStart > 0 && partyEnd > partyStart, '应能定位 renderPartyMemberCard 函数');
+  const partySource = appSource.slice(partyStart, partyEnd);
+  assert.ok(partySource.includes('allGrantedSpellEntries'), 'renderPartyMemberCard 应合并 allGrantedSpellEntries');
+  assert.ok(partySource.includes('grantedSpellView'), 'renderPartyMemberCard 应通过 grantedSpellView 解析给予法术');
+  assert.ok(partySource.includes('readonlyGrantedOwnerLabel'), 'renderPartyMemberCard 应显示给予法术的来源');
+  assert.ok(partySource.includes('readonlyGrantedStatus'), 'renderPartyMemberCard 应显示给予法术的装载/装配状态');
+
+  const helperStart = appSource.indexOf('function readonlyGrantedOwnerLabel(entry)');
+  const viewerStart = appSource.indexOf('function renderCloudShareViewerHtml(viewer)');
+  const viewerEnd = appSource.indexOf('function bindEvents()', viewerStart);
+  assert.ok(helperStart > 0 && viewerStart > helperStart && viewerEnd > viewerStart, '应能定位只读辅助函数与 renderCloudShareViewerHtml');
+  const viewerSource = appSource.slice(viewerStart, viewerEnd);
+  const readonlyFullSource = appSource.slice(helperStart, viewerEnd);
+  for (const marker of [
+    'allGrantedSpellEntries', 'grantedSpellView', 'grantEffectsForEntry', 'MAGIC_TOOLS.spellTags',
+    '<details class="readonly-entry', 'readonly-entry-summary', 'readonly-entry-preview',
+    'readonly-entry-body', 'readonly-kv', 'readonly-badge-grant',
+    'readonlyGrantedOwnerLabel', 'readonlyGrantedStatus', 'readonlySkillBodyHtml',
+    'readonly-section-hint', '暂无更多详细内容',
+  ]) {
+    assert.ok(readonlyFullSource.includes(marker), '只读角色卡实现缺少只读展开/给予法术标记：' + marker);
+  }
+  for (const label of ['法术基盘底板', '核心标志物', '标志物 · ', '未装载', '未装配']) {
+    assert.ok(appSource.includes(label), 'src/app.js 缺少给予法术来源/状态文案：' + label);
+  }
+  for (const marker of ['readonly-skill', 'readonly-trait', 'readonly-item']) {
+    assert.ok(viewerSource.includes(marker), '只读角色卡应渲染 details 条目：' + marker);
+  }
+  for (const slicePattern of ['.slice(0, 120)', '.slice(0, 140)', '.slice(0, 90)']) {
+    assert.equal(viewerSource.includes(slicePattern), false, '只读角色卡不得再使用硬截断：' + slicePattern);
+    assert.equal(partySource.includes(slicePattern), false, '小队成员卡不得再使用硬截断：' + slicePattern);
+  }
+  for (const cls of ['.readonly-entry', '.readonly-entry-summary', '.readonly-entry-preview', '.readonly-entry-body', '.readonly-kv', '.readonly-badge-grant']) {
+    assert.ok(styles.includes(cls), 'src/styles.css 缺少只读展开样式：' + cls);
+  }
+  assert.match(styles, /\.readonly-entry\[open\]\s+\.readonly-entry-preview\s*\{[^}]*display:\s*none/, '展开后应隐藏两行预览');
+  assert.match(styles, /\.readonly-skills,\s*\.readonly-traits,\s*\.readonly-inventory\s*\{[^}]*align-items:\s*start/, '只读列表应顶部对齐，避免展开拉伸邻卡');
+  const usages = [...appSource.matchAll(/localStorage\.(?:getItem|setItem)\(([^)]*)\)/g)].map(match => match[0]);
+  assert.equal(usages.length, 2, '只读角色卡改动不得新增 localStorage 调用');
+  for (const usage of usages) assert.match(usage, /SERVER_ACTIVE_KEY/);
+});
+
 test('旧版 1.3.0 Excel 角色卡导入：解析模块、按钮、自动分流与报告弹窗齐全', () => {
   const xlsxSource = read('src/xlsx-import.js');
   const buildSource = read('src/build.mjs');

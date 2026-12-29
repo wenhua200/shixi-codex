@@ -12863,6 +12863,87 @@
     return `<div class="party-vitals-row">${cells.join('')}</div>`;
   }
 
+  function readonlyGrantedOwnerLabel(entry) {
+    if (!entry) return '';
+    if (entry.ownerKind === 'base') return '法术基盘底板';
+    if (entry.ownerKind === 'core') {
+      const owner = String(entry.ownerName || '').trim();
+      return !owner || owner === '核心标志物' ? '核心标志物' : '核心标志物 · ' + owner;
+    }
+    if (entry.ownerKind === 'marker') {
+      const owner = String(entry.ownerName || '').trim() || '未命名标志物';
+      return '标志物 · ' + owner;
+    }
+    return '';
+  }
+
+  function readonlyGrantedStatus(entry) {
+    if (!entry) return '';
+    if (!entry.ownerActive) return '未装载';
+    if (entry.grant && entry.grant.equipped === false) return '未装配';
+    return '';
+  }
+
+  function readonlySkillFieldPairs(fields, def) {
+    const source = fields && typeof fields === 'object' && !Array.isArray(fields) ? fields : {};
+    const listed = def && Array.isArray(def.fields) && def.fields.length
+      ? def.fields
+      : MAGE_FIELD_KEYS.map(key => ({ key, label: key }));
+    const out = [];
+    const seen = new Set();
+    listed.forEach(field => {
+      const key = String(field && field.key || '').trim();
+      if (!key || seen.has(key)) return;
+      seen.add(key);
+      const value = String(source[key] ?? '').trim();
+      if (value) out.push({ key, label: String(field && field.label || key), value });
+    });
+    Object.keys(source).forEach(key => {
+      if (seen.has(key)) return;
+      const value = String(source[key] ?? '').trim();
+      if (value) out.push({ key, label: key, value });
+    });
+    return out;
+  }
+
+  function readonlyKvHtml(pairs) {
+    if (!Array.isArray(pairs) || !pairs.length) return '';
+    return `<dl class="readonly-kv">${pairs.map(pair => `<div class="readonly-kv-row"><dt>${esc(pair.label)}</dt><dd>${esc(pair.value)}</dd></div>`).join('')}</dl>`;
+  }
+
+  function readonlyGrantPreview(fields, notes) {
+    const preferredKeys = ['效果', '描述', '主动效果', '被动效果'];
+    for (const key of preferredKeys) {
+      const hit = fields.find(pair => pair.key === key);
+      if (hit && hit.value) return hit.value;
+    }
+    const other = fields.find(pair => pair.key !== '特征');
+    return (other && other.value) || notes || '';
+  }
+
+  function readonlySkillBodyHtml(entry) {
+    const tags = Array.isArray(entry.tags) ? entry.tags : [];
+    const fields = Array.isArray(entry.fields) ? entry.fields : [];
+    const effects = Array.isArray(entry.effects) ? entry.effects : [];
+    const chipsHtml = tags.length
+      ? `<div class="readonly-entry-block"><div class="readonly-entry-label">特征</div><div class="readonly-chips">${tags.map(tag => `<span class="readonly-chip">${esc(tag)}</span>`).join('')}</div></div>`
+      : '';
+    const kvHtml = fields.length
+      ? `<div class="readonly-entry-block"><div class="readonly-entry-label">${entry.grant ? '法术栏目' : '技能栏目'}</div>${readonlyKvHtml(fields)}</div>`
+      : '';
+    const sourceHtml = entry.sourceLabel
+      ? `<div class="readonly-entry-source"><span class="readonly-entry-label">来源</span><span>${esc(entry.sourceLabel)}</span></div>`
+      : '';
+    const effectsHtml = effects.length
+      ? `<div class="readonly-entry-block readonly-entry-effects"><div class="readonly-entry-label">${esc(MARKER_ENHANCEMENT_LABELS.grant || '给魔法的效果')}</div>${effects.map(effect => `<div class="readonly-effect-row"><div class="readonly-effect-head">${esc(effect.label)}${effect.ownerName ? ' · ' + esc(effect.ownerName) : ''}</div>${effect.effect ? `<p class="readonly-pre">${esc(effect.effect)}</p>` : `<p class="readonly-empty-body">（尚未填写效果原文）</p>`}</div>`).join('')}</div>`
+      : '';
+    const notesHtml = entry.notes
+      ? `<div class="readonly-entry-block"><div class="readonly-entry-label">备注</div><p class="readonly-pre">${esc(entry.notes)}</p></div>`
+      : '';
+    if (!chipsHtml && !kvHtml && !sourceHtml && !effectsHtml && !notesHtml) return `<p class="readonly-empty-body">暂无更多详细内容</p>`;
+    return [sourceHtml, chipsHtml, kvHtml, effectsHtml, notesHtml].filter(Boolean).join('');
+  }
+
   function renderPartyMemberCard(member) {
     const share = member && member.share && typeof member.share === 'object' ? member.share : null;
     const card = share && share.card && typeof share.card === 'object' ? share.card : null;
@@ -12884,8 +12965,22 @@
     const cls = String(profile.cls || share.profession || '').trim();
     const lvl = parseLevel(profile.level || share.level);
     const meta = [cls || '尚未选择职业', lvl ? 'Lv.' + lvl : '未定级'].join(' · ');
-    const skills = Array.isArray(card.skills) ? card.skills.filter(skill => skill && typeof skill === 'object') : [];
-    const skillTags = skills.slice(0, 7).map(skill => `<span class="party-skill-tag">${esc(String(skill.name || '').trim() || '未命名技能')}${skill.equipped === false ? `<em>${esc(uiLabel('UI-ROSTER-UNEQUIPPED', '未装配'))}</em>` : ''}</span>`).join('');
+    const partySkills = Array.isArray(card.skills) ? card.skills.filter(skill => skill && typeof skill === 'object') : [];
+    const partySkillEntries = partySkills.map(skill => ({
+      name: String(skill.name || '').trim() || '未命名技能',
+      hint: skill.equipped === false ? uiLabel('UI-ROSTER-UNEQUIPPED', '未装配') : '',
+      grant: false,
+    }));
+    allGrantedSpellEntries(card).forEach(entry => {
+      const view = grantedSpellView(entry.grant || {});
+      partySkillEntries.push({
+        name: String(view.name || '').trim() || '未命名法术',
+        hint: [readonlyGrantedOwnerLabel(entry), readonlyGrantedStatus(entry)].filter(Boolean).join(' · '),
+        grant: true,
+      });
+    });
+    const partySkillTotal = partySkillEntries.length;
+    const skillTags = partySkillEntries.slice(0, 7).map(entry => `<span class="party-skill-tag${entry.grant ? ' is-grant' : ''}">${esc(entry.name)}${entry.hint ? `<em>${esc(entry.hint)}</em>` : ''}</span>`).join('');
     const attrs = ATTR_DEFS.map(def => {
       const attr = derived.attrs && derived.attrs[def.key] ? derived.attrs[def.key] : { total: 0, transcendent: false };
       return `<span class="party-attr ${attr.transcendent ? 'is-transcendent' : ''}"><small>${esc(def.label)}</small><b>${fmt(attr.total)}</b>${attr.transcendent ? `<span class="transcendent-badge compact">${esc(uiLabel('UI-ROSTER-TRANSCENDENT', '超凡 · D100'))}</span>` : ''}</span>`;
@@ -12909,9 +13004,9 @@
       </div>
       <div class="party-attrs-mini">${attrs}</div>
       <div class="party-member-skills">
-        <span class="party-member-section-label">${esc(uiLabel('UI-ROSTER-SKILLS-SHORT', '技能'))} · ${skills.length}</span>
+        <span class="party-member-section-label">${esc(uiLabel('UI-ROSTER-SKILLS-SHORT', '技能'))} · ${partySkillTotal}</span>
         <div class="party-skill-tags">${skillTags || `<span class="party-skill-empty">${esc(uiLabel('UI-ROSTER-NO-SKILLS', '还没有技能。'))}</span>`}</div>
-        ${skills.length > 7 ? `<small class="party-skill-more">还有 ${skills.length - 7} 项技能，可在只读完整卡中查看。</small>` : ''}
+        ${partySkillTotal > 7 ? `<small class="party-skill-more">还有 ${partySkillTotal - 7} 项技能，可在只读完整卡中查看。</small>` : ''}
       </div>
       <div class="party-member-actions">
         <button type="button" class="btn btn-primary btn-sm" data-action="roster-open-share" data-code="${esc(cardCode)}">${icon('scroll')}${esc(uiLabel('UI-PARTY-VIEW-FULL', '查看只读完整卡'))}</button>
@@ -13051,44 +13146,137 @@
       return `<span class="readonly-attr ${attr.transcendent ? 'is-transcendent' : ''}"><span class="readonly-attr-name">${esc(def.label)}${attr.transcendent ? `<span class="transcendent-badge compact">${esc(uiLabel('UI-ROSTER-TRANSCENDENT', '超凡 · D100'))}</span>` : ''}</span><b class="readonly-attr-value">${esc(valueHtml)}</b></span>`;
     }).join('');
     const skills = Array.isArray(card.skills) ? card.skills.filter(skill => skill && typeof skill === 'object') : [];
-    const skillList = skills.length
-      ? `<div class="readonly-skills">${skills.map(skill => {
-        const skillName = String(skill.name || '').trim() || '未命名技能';
-        const def = getSkillProfession(skill.professionCode);
-        const preview = String(skillPreviewText(skill) || skill.notes || '').replace(/\s+/g, ' ').slice(0, 120);
-        const tags = [def ? def.name : '', def ? def.skillType : '', skill.equipped === false ? uiLabel('UI-ROSTER-UNEQUIPPED', '未装配') : ''].filter(Boolean).join(' · ');
-        return `<div class="readonly-skill"><div class="readonly-skill-head"><strong>${esc(skillName)}</strong><span>${esc(tags)}</span></div>${preview ? `<small>${esc(preview)}</small>` : ''}</div>`;
+    const grantedEntries = allGrantedSpellEntries(card);
+    const skillEntries = [];
+    skills.forEach(skill => {
+      const def = getSkillProfession(skill.professionCode);
+      const fields = readonlySkillFieldPairs(skill.fields, def);
+      const notes = String(skill.notes || '').trim();
+      const firstField = fields.find(pair => pair.key !== '特征');
+      skillEntries.push({
+        grant: false,
+        name: String(skill.name || '').trim() || '未命名技能',
+        professionLabel: def ? [def.name, def.skillType].filter(Boolean).join(' · ') : '',
+        sourceLabel: '',
+        status: skill.equipped === false ? uiLabel('UI-ROSTER-UNEQUIPPED', '未装配') : '',
+        tags: skillTags(skill),
+        fields,
+        notes,
+        effects: [],
+        preview: String(skillPreviewText(skill) || notes || (firstField && firstField.value) || '').trim(),
+      });
+    });
+    grantedEntries.forEach(entry => {
+      const grant = entry.grant && typeof entry.grant === 'object' ? entry.grant : {};
+      const view = grantedSpellView(grant);
+      const fields = readonlySkillFieldPairs(view.fields, null);
+      const notes = String(view.notes || '').trim();
+      skillEntries.push({
+        grant: true,
+        name: String(view.name || '').trim() || '未命名法术',
+        professionLabel: '',
+        sourceLabel: readonlyGrantedOwnerLabel(entry),
+        status: readonlyGrantedStatus(entry),
+        tags: typeof MAGIC_TOOLS.spellTags === 'function' ? MAGIC_TOOLS.spellTags(view) : splitTags(view.fields && view.fields['特征']),
+        fields,
+        notes,
+        effects: grantEffectsForEntry(entry, card).map(row => ({
+          label: MARKER_ENHANCEMENT_LABELS[row.kind] || '给魔法的效果',
+          ownerName: String(row.ownerName || '').trim(),
+          effect: String(row.effect || '').trim(),
+        })),
+        preview: String(readonlyGrantPreview(fields, notes) || '').trim(),
+      });
+    });
+    const skillList = skillEntries.length
+      ? `<div class="readonly-skills">${skillEntries.map(entry => {
+        const badges = [];
+        if (entry.professionLabel) badges.push(`<span class="readonly-badge">${esc(entry.professionLabel)}</span>`);
+        if (entry.sourceLabel) badges.push(`<span class="readonly-badge readonly-badge-grant">${esc(entry.sourceLabel)}</span>`);
+        if (entry.status) badges.push(`<span class="readonly-badge readonly-badge-off">${esc(entry.status)}</span>`);
+        return `<details class="readonly-entry readonly-skill"><summary class="readonly-entry-summary"><span class="readonly-entry-head"><span class="readonly-entry-title"><strong>${esc(entry.name)}</strong>${badges.join('')}</span><span class="readonly-entry-fold" aria-hidden="true">▾</span></span>${entry.preview ? `<span class="readonly-entry-preview">${esc(entry.preview)}</span>` : ''}</summary><div class="readonly-entry-body">${readonlySkillBodyHtml(entry)}</div></details>`;
       }).join('')}</div>`
       : `<p class="readonly-empty">${esc(uiLabel('UI-ROSTER-NO-SKILLS', '还没有技能。'))}</p>`;
     const traitEntries = [];
     try {
       getAutoFeatureGroups(card).forEach(group => {
         (group.features || []).forEach(feature => traitEntries.push({
-          name: feature.name || '未命名特性',
+          name: String(feature.name || '').trim() || '未命名特性',
           source: [group.title || '', group.context || ''].filter(Boolean).join(' · '),
-          text: String(feature.effect || feature.description || feature.summary || '').replace(/\s+/g, ' ').slice(0, 140),
+          text: String(feature.effect || feature.description || feature.summary || '').trim(),
+          note: '',
         }));
       });
     } catch (error) { /* 特性参考不完整时仍显示自选特性 */ }
-    const customTraits = Array.isArray(card.customTraits) ? card.customTraits.filter(trait => trait && (String(trait.name || '').trim() || String(trait.effect || '').trim())) : [];
+    const customTraits = Array.isArray(card.customTraits) ? card.customTraits.filter(trait => trait && (String(trait.name || '').trim() || String(trait.effect || '').trim() || String(trait.note || '').trim())) : [];
     customTraits.forEach(trait => traitEntries.push({
       name: String(trait.name || '').trim() || '自选特性',
       source: '自选特性',
-      text: String(trait.effect || trait.note || '').replace(/\s+/g, ' ').slice(0, 140),
+      text: String(trait.effect || trait.description || trait.summary || '').trim(),
+      note: String(trait.note || '').trim(),
     }));
     const traitList = traitEntries.length
-      ? `<div class="readonly-traits">${traitEntries.map(trait => `<div class="readonly-trait"><strong>${esc(trait.name)}</strong><span class="readonly-trait-source">${esc(trait.source)}</span>${trait.text ? `<small>${esc(trait.text)}</small>` : ''}</div>`).join('')}</div>`
+      ? `<div class="readonly-traits">${traitEntries.map(entry => {
+        const preview = entry.text || entry.note || '';
+        const badges = entry.source ? `<span class="readonly-badge">${esc(entry.source)}</span>` : '';
+        const sourceHtml = entry.source ? `<div class="readonly-entry-source"><span class="readonly-entry-label">来源</span><span>${esc(entry.source)}</span></div>` : '';
+        const textHtml = entry.text ? `<div class="readonly-entry-block"><div class="readonly-entry-label">特性效果</div><p class="readonly-pre">${esc(entry.text)}</p></div>` : '';
+        const noteHtml = entry.note ? `<div class="readonly-entry-block"><div class="readonly-entry-label">备注</div><p class="readonly-pre">${esc(entry.note)}</p></div>` : '';
+        const contentHtml = textHtml + noteHtml;
+        return `<details class="readonly-entry readonly-trait"><summary class="readonly-entry-summary"><span class="readonly-entry-head"><span class="readonly-entry-title"><strong>${esc(entry.name)}</strong>${badges}</span><span class="readonly-entry-fold" aria-hidden="true">▾</span></span>${preview ? `<span class="readonly-entry-preview">${esc(preview)}</span>` : ''}</summary><div class="readonly-entry-body">${sourceHtml}${contentHtml || '<p class="readonly-empty-body">暂无更多详细内容</p>'}</div></details>`;
+      }).join('')}</div>`
       : `<p class="readonly-empty">${esc(uiLabel('UI-ROSTER-NO-TRAITS', '还没有特性。'))}</p>`;
     const inventory = card.inventory && typeof card.inventory === 'object' ? card.inventory : {};
     const inventoryItemHtml = (item, kind) => {
       const title = String(item.name || '').trim() || '未命名物品';
+      const quality = String(item.quality || '').trim();
+      const type = String(item.type || '').trim();
       const qty = Number(item.quantity);
-      const detail = String(item.description || item.effect || item.notes || item.summary || '').replace(/\s+/g, ' ').slice(0, 90);
-      return `<div class="readonly-item"><span class="readonly-item-kind">${esc(kind)}</span><strong>${esc(title)}</strong>${Number.isFinite(qty) && qty !== 1 ? `<em>${esc('×' + fmt(qty))}</em>` : ''}${detail ? `<small>${esc(detail)}</small>` : ''}</div>`;
+      const unit = String(item.unit || '').trim();
+      const qtyText = Number.isFinite(qty) ? `×${fmt(qty)}` : '';
+      const quantityText = [qtyText, unit].filter(Boolean).join(' ');
+      const price = String(item.price ?? '').trim();
+      const priceStatus = item.priceStatus || '';
+      const priceLabel = priceStatus === 'legacy_era' ? '旧时代标价' : priceStatus === 'non_monetary' ? '非卖品' : '售价';
+      const priceNote = String(item.priceNote || '').trim();
+      const summary = String(item.summary || '').trim();
+      const effect = String(item.effect || '').trim();
+      const notes = String(item.notes || '').trim();
+      const description = String(item.description || '').trim();
+      const legacyShow = Boolean(description) && (!(summary || effect || notes) || (description !== summary && description !== effect && description !== notes));
+      const customFields = (Array.isArray(item.fields) ? item.fields : []).map(field => ({
+        key: String(field && field.key || '').trim(),
+        value: String(field && field.value || '').trim(),
+      })).filter(field => field.value && !(field.key && itemColumnCoreMeta(canonicalItemColumnName(field.key))));
+      const badges = [`<span class="readonly-badge readonly-item-kind">${esc(kind)}</span>`];
+      if (quality) badges.push(`<span class="readonly-badge">${esc(quality)}</span>`);
+      if (type) badges.push(`<span class="readonly-badge">${esc(type)}</span>`);
+      if (quantityText) badges.push(`<span class="readonly-badge readonly-badge-qty">${esc(quantityText)}</span>`);
+      if (priceStatus === 'legacy_era' || priceStatus === 'non_monetary') badges.push(`<span class="readonly-badge readonly-badge-warn">${esc(priceLabel)}</span>`);
+      const pairs = [];
+      if (quality) pairs.push({ label: '品质', value: quality });
+      if (type) pairs.push({ label: '类型', value: type });
+      if (quantityText) pairs.push({ label: '数量', value: quantityText });
+      if (price || priceStatus || priceNote) pairs.push({ label: priceLabel, value: price || '—' });
+      if (priceNote) pairs.push({ label: '标价说明', value: priceNote });
+      customFields.forEach(field => pairs.push({ label: field.key || '栏目', value: field.value }));
+      const kvHtml = readonlyKvHtml(pairs);
+      const block = (label, value) => value ? `<div class="readonly-entry-block"><div class="readonly-entry-label">${esc(label)}</div><p class="readonly-pre">${esc(value)}</p></div>` : '';
+      const blocks = [
+        block('简介', summary),
+        block('效果', effect),
+        block('备注 / PS', notes),
+        legacyShow ? block('旧版说明', description) : '',
+      ].filter(Boolean).join('');
+      const bodyHtml = kvHtml || blocks ? `${kvHtml}${blocks}` : '<p class="readonly-empty-body">暂无更多详细内容</p>';
+      const preview = summary || effect || notes || description || (customFields[0] && customFields[0].value) || (price ? `${priceLabel}：${price}` : '');
+      return `<details class="readonly-entry readonly-item"><summary class="readonly-entry-summary"><span class="readonly-entry-head"><span class="readonly-entry-title"><strong>${esc(title)}</strong>${badges.join('')}</span><span class="readonly-entry-fold" aria-hidden="true">▾</span></span>${preview ? `<span class="readonly-entry-preview">${esc(preview)}</span>` : ''}</summary><div class="readonly-entry-body">${bodyHtml}</div></details>`;
     };
-    const backpack = (Array.isArray(inventory.backpack) ? inventory.backpack : []).filter(item => item && typeof item === 'object' && (String(item.name || '').trim() || String(item.description || '').trim()));
-    const warehouse = (Array.isArray(inventory.warehouse) ? inventory.warehouse : []).filter(item => item && typeof item === 'object' && (String(item.name || '').trim() || String(item.description || '').trim()));
-    const inventoryHtml = backpack.length || warehouse.length
+    const inventoryItemHasContent = item => Boolean(item && typeof item === 'object' && (String(item.name || '').trim() || String(item.description || '').trim() || String(item.summary || '').trim() || String(item.effect || '').trim() || String(item.notes || '').trim() || (Array.isArray(item.fields) && item.fields.some(field => field && (String(field.key || '').trim() || String(field.value || '').trim())))));
+    const backpack = (Array.isArray(inventory.backpack) ? inventory.backpack : []).filter(inventoryItemHasContent);
+    const warehouse = (Array.isArray(inventory.warehouse) ? inventory.warehouse : []).filter(inventoryItemHasContent);
+    const inventoryCount = backpack.length + warehouse.length;
+    const inventoryHtml = inventoryCount
       ? `<div class="readonly-inventory">${backpack.map(item => inventoryItemHtml(item, '背包')).join('')}${warehouse.map(item => inventoryItemHtml(item, '仓库')).join('')}</div>`
       : `<p class="readonly-empty">${esc(uiLabel('UI-ROSTER-NO-INVENTORY', '行囊是空的。'))}</p>`;
     const coin = d.resources && d.resources.coin ? d.resources.coin.balance : 0;
@@ -13131,9 +13319,9 @@
           </div>
         </section>
         <section class="readonly-section"><h3>${esc(uiLabel('UI-ROSTER-SECTION-ATTRS', '六维属性'))}</h3><div class="readonly-attrs">${attrHtml}</div></section>
-        <section class="readonly-section"><h3>${esc(uiLabel('UI-ROSTER-SECTION-SKILLS', '技能列表'))}</h3>${skillList}</section>
-        <section class="readonly-section"><h3>${esc(uiLabel('UI-ROSTER-SECTION-TRAITS', '特性'))}</h3>${traitList}</section>
-        <section class="readonly-section"><h3>${esc(uiLabel('UI-ROSTER-SECTION-INVENTORY', '行囊与时空币'))}</h3><div class="readonly-coin-line">${icon('coin')}${esc(uiLabel('UI-ROSTER-COIN', '时空币'))} <b>${fmt(coin)}</b></div>${inventoryHtml}</section>
+        <section class="readonly-section"><h3>${esc(uiLabel('UI-ROSTER-SECTION-SKILLS', '技能列表'))}${skillEntries.length ? ` <span class="readonly-section-hint">共 ${skillEntries.length} 项 · 点击展开详情</span>` : ''}</h3>${skillList}</section>
+        <section class="readonly-section"><h3>${esc(uiLabel('UI-ROSTER-SECTION-TRAITS', '特性'))}${traitEntries.length ? ` <span class="readonly-section-hint">共 ${traitEntries.length} 项 · 点击展开详情</span>` : ''}</h3>${traitList}</section>
+        <section class="readonly-section"><h3>${esc(uiLabel('UI-ROSTER-SECTION-INVENTORY', '行囊与时空币'))}${inventoryCount ? ` <span class="readonly-section-hint">共 ${inventoryCount} 项 · 点击展开详情</span>` : ''}</h3><div class="readonly-coin-line">${icon('coin')}${esc(uiLabel('UI-ROSTER-COIN', '时空币'))} <b>${fmt(coin)}</b></div>${inventoryHtml}</section>
         ${galleryHtml}
         <div class="readonly-notice">${icon('info')}<span>${esc(uiCopyLine('ROST-02', 1))}</span></div>
       </div>

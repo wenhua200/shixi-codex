@@ -10,8 +10,11 @@ export function escapeHtml(value) {
 const esc = escapeHtml;
 
 const PROFS = {
-  wuzhe: '武者', kejizhanshi: '科技战士', qiyueren: '契约人', mofashi: '魔法师',
-  yineng: '异能者', miqishi: '秘器师', chuancheren: '传承人', chaojishiyongzhe: '超级使用者',
+  wuzhe: '武者', keji: '科技战士', kejizhanshi: '科技战士',
+  qiyue: '契约人', qiyueren: '契约人',
+  mofa: '魔法师', mofashi: '魔法师',
+  yineng: '异能者', miqi: '秘器师', miqishi: '秘器师',
+  chuancheren: '传承人', chaojishiyongzhe: '超级使用者',
 };
 
 const ATTR_DEFS = [
@@ -90,20 +93,22 @@ function sumItemValues(items) {
 
 function fieldPairs(raw) {
   const pairs = [];
+  const add = (key, value) => {
+    const text = displayValue(value);
+    if (!text.trim()) return;
+    pairs.push([str(key).trim() || '备注', text]);
+  };
   if (Array.isArray(raw)) {
     for (const entry of raw) {
       if (entry && typeof entry === 'object') {
-        const key = str(entry.key ?? entry.name ?? '').trim();
-        const value = displayValue(entry.value ?? entry.text ?? '');
-        if (key || value.trim()) pairs.push([key || '备注', value]);
+        add(entry.key ?? entry.name ?? '', entry.value ?? entry.text ?? '');
       } else if (typeof entry === 'string' && entry.trim()) {
-        pairs.push(['备注', entry]);
+        add('备注', entry);
       }
     }
   } else if (raw && typeof raw === 'object') {
     for (const [key, value] of Object.entries(raw)) {
-      const text = displayValue(value);
-      if (str(key).trim() || text.trim()) pairs.push([str(key), text]);
+      add(key, value);
     }
   }
   return pairs;
@@ -235,52 +240,162 @@ function coinBalance(card, summary) {
   return found ? sum : undefined;
 }
 
+function enhancementTexts(list) {
+  return asArray(list)
+    .filter(item => item && typeof item === 'object' && item.kind === 'grant')
+    .map(item => {
+      const target = str(item.target).trim();
+      const effect = str(item.effect).trim();
+      return target && effect && target !== effect ? target + '：' + effect : (effect || target);
+    })
+    .filter(Boolean);
+}
+
+function compactSkillFields(rawFields, tags) {
+  const fields = fieldPairs(rawFields);
+  return tags.length ? fields.filter(([key]) => key !== '特征') : fields;
+}
+
 function skillViews(card, summary) {
   const source = asArray(card.skills).length ? asArray(card.skills) : asArray(summary.skills);
-  return source.filter(item => item && typeof item === 'object').map((item, index) => {
+  const views = source.filter(item => item && typeof item === 'object').map((item, index) => {
     const code = str(item.professionCode || item.profession);
+    const tags = tagList(item.tags);
     return {
       name: str(item.name).trim() || '技能 ' + (index + 1),
       profession: PROFS[code] || code,
-      tags: tagList(item.tags),
-      fields: fieldPairs(item.fields),
+      tags,
+      fields: compactSkillFields(item.fields, tags),
       effect: str(item.effect).trim(),
       notes: str(item.notes).trim(),
       equipped: item.equipped !== false,
       favorite: item.favorite === true,
+      isGrant: false,
+      ownerActive: true,
+      sourceLabel: '',
+      enhancements: [],
     };
   });
+  const settings = asObject(card.skillSettings);
+  const addGrantedSpell = (grant, { sourceLabel, ownerActive, equipped, enhancements = [] }) => {
+    if (!grant || typeof grant !== 'object') return;
+    const fieldsRaw = asObject(grant.fields);
+    const fieldTags = tagList(fieldsRaw['特征']);
+    const tags = fieldTags.length ? fieldTags : tagList(grant.tags);
+    views.push({
+      name: str(grant.name).trim() || '未命名法术',
+      profession: '魔法师',
+      tags,
+      fields: compactSkillFields(fieldsRaw, tags),
+      effect: str(grant.effect).trim(),
+      notes: str(grant.notes).trim(),
+      equipped: Boolean(equipped),
+      favorite: grant.favorite === true,
+      isGrant: true,
+      ownerActive: Boolean(ownerActive),
+      sourceLabel,
+      enhancements,
+    });
+  };
+  for (const grant of asArray(settings.magicBaseSpells)) {
+    if (!grant || typeof grant !== 'object') continue;
+    addGrantedSpell(grant, {
+      sourceLabel: '法术基盘底板',
+      ownerActive: true,
+      equipped: grant.equipped !== false,
+    });
+  }
+  const core = asObject(settings.magicCore);
+  const coreName = str(core.name).trim();
+  const coreEnhancements = enhancementTexts(core.enhancements);
+  for (const grant of asArray(core.addedSpells)) {
+    if (!grant || typeof grant !== 'object') continue;
+    addGrantedSpell(grant, {
+      sourceLabel: coreName ? '核心标志物 · ' + coreName : '核心标志物',
+      ownerActive: true,
+      equipped: grant.equipped !== false,
+      enhancements: coreEnhancements,
+    });
+  }
+  for (const marker of asArray(settings.magicMarkers)) {
+    if (!marker || typeof marker !== 'object') continue;
+    const markerName = str(marker.name).trim();
+    const ownerActive = marker.equipped !== false;
+    const enhancements = enhancementTexts(marker.enhancements);
+    for (const grant of asArray(marker.addedSpells)) {
+      if (!grant || typeof grant !== 'object') continue;
+      addGrantedSpell(grant, {
+        sourceLabel: markerName ? '标志物 · ' + markerName : '标志物',
+        ownerActive,
+        equipped: ownerActive && grant.equipped !== false,
+        enhancements,
+      });
+    }
+  }
+  return views;
 }
 
 function traitViews(card) {
   const result = [];
-  for (const item of asArray(card.customTraits)) {
-    if (!item || typeof item !== 'object') continue;
-    const name = str(item.name).trim();
-    const body = str(item.effect).trim();
+  const addTrait = (item) => {
+    if (!item || typeof item !== 'object') return;
+    const rawName = str(item.name).trim();
+    const summary = str(item.summary).trim();
+    const effect = str(item.effect).trim();
+    const description = str(item.description).trim();
+    const notes = str(item.notes).trim();
     const note = str(item.note).trim();
-    if (name || body || note) result.push({ name: name || '特性', body, note });
-  }
-  for (const item of asArray(card.traits)) {
-    if (!item || typeof item !== 'object') continue;
-    const name = str(item.name).trim();
-    const body = str(item.effect || item.description || item.summary).trim();
-    const note = str(item.note).trim();
-    if (name || body || note) result.push({ name: name || '特性', body, note });
-  }
+    const fields = fieldPairs(item.fields);
+    const price = str(item.price).trim();
+    const rawPriceStatus = str(item.priceStatus).trim();
+    const priceStatus = rawPriceStatus === 'legacy_era' || rawPriceStatus === 'non_monetary' ? rawPriceStatus : '';
+    const priceNote = str(item.priceNote).trim();
+    const body = effect || description || summary || notes || note;
+    if (!(rawName || body || fields.length || price || priceNote)) return;
+    result.push({
+      name: rawName || '特性',
+      body,
+      summary,
+      effect,
+      description,
+      notes,
+      note,
+      fields,
+      price,
+      priceStatus,
+      priceNote,
+      preview: body,
+    });
+  };
+  for (const item of asArray(card.customTraits)) addTrait(item);
+  for (const item of asArray(card.traits)) addTrait(item);
   for (const [name, value] of Object.entries(asObject(card.featureNotes))) {
     const body = displayValue(value).trim();
-    if (name.trim() && body) result.push({ name: name.trim(), body, note: '' });
+    if (name.trim() && body) {
+      result.push({
+        name: name.trim(), body, summary: '', effect: '', description: '', notes: '', note: '',
+        fields: [], price: '', priceStatus: '', priceNote: '', preview: body,
+      });
+    }
   }
   const core = str(asObject(card.classCore).description).trim();
-  if (core) result.push({ name: '职业核心', body: core, note: '' });
+  if (core) {
+    result.push({
+      name: '职业核心', body: core, summary: '', effect: '', description: '', notes: '', note: '',
+      fields: [], price: '', priceStatus: '', priceNote: '', preview: core,
+    });
+  }
   return result;
 }
 
 function inventoryViews(items) {
   return asArray(items).filter(item => {
     if (!item || typeof item !== 'object') return false;
-    return Boolean(str(item.name).trim() || str(item.description).trim() || str(item.effect).trim() || fieldPairs(item.fields).length);
+    return Boolean(
+      str(item.name).trim() || str(item.summary).trim() || str(item.description).trim()
+      || str(item.effect).trim() || str(item.notes).trim() || str(item.price).trim()
+      || str(item.priceNote).trim() || fieldPairs(item.fields).length
+    );
   }).map(item => {
     const quantity = finite(item.quantity);
     const unit = str(item.unit).trim();
@@ -288,19 +403,43 @@ function inventoryViews(items) {
       ? fmtNumber(quantity) + (unit ? ' ' + unit : '')
       : unit;
     const meta = [amount, str(item.quality).trim(), str(item.type).trim()].filter(Boolean).join(' · ');
+    const summary = str(item.summary).trim();
+    const effect = str(item.effect).trim();
+    const notes = str(item.notes).trim();
+    const description = str(item.description).trim();
+    const fields = fieldPairs(item.fields);
+    const rawPriceStatus = str(item.priceStatus).trim();
+    const priceStatus = rawPriceStatus === 'legacy_era' || rawPriceStatus === 'non_monetary' ? rawPriceStatus : '';
+    const preview = summary || effect || notes || description
+      || fields.map(([key, value]) => key + '：' + value).join(' ');
     return {
       name: str(item.name).trim() || '未命名物品',
       meta,
-      description: str(item.description).trim(),
-      effect: str(item.effect).trim(),
+      summary,
+      effect,
+      notes,
+      description,
       price: str(item.price).trim(),
-      fields: fieldPairs(item.fields),
+      priceStatus,
+      priceNote: str(item.priceNote).trim(),
+      fields,
+      preview,
     };
   });
 }
 
 function fieldListHtml(pairs) {
   return pairs.map(([key, value]) => `<div class="kv-row"><dt>${esc(key)}</dt><dd>${esc(value)}</dd></div>`).join('');
+}
+
+function priceLabel(status) {
+  if (status === 'legacy_era') return '旧时代标价';
+  if (status === 'non_monetary') return '非卖品';
+  return '标价';
+}
+
+function detailTextHtml(label, value) {
+  return value ? `<p class="detail-text"><b>${esc(label)}</b><span>${esc(value)}</span></p>` : '';
 }
 
 function errorPage(title, message) {
@@ -510,32 +649,70 @@ export function renderSharePage(share, { shareUrl = '' } = {}) {
           <details class="skill">
             <summary>
               <span class="skill-name">${esc(skill.name)}</span>
-              <span class="skill-flags">${skill.favorite ? '<span class="chip chip-gold">常用</span>' : ''}${!skill.equipped ? '<span class="chip">未装备</span>' : ''}${skill.profession ? `<span class="chip">${esc(skill.profession)}</span>` : ''}</span>
+              <span class="skill-flags">${skill.favorite ? '<span class="chip chip-gold">常用</span>' : ''}${!skill.equipped && skill.ownerActive ? '<span class="chip">未装备</span>' : ''}${!skill.ownerActive ? '<span class="chip">未装载</span>' : ''}${skill.sourceLabel ? `<span class="chip chip-gold">${esc(skill.sourceLabel)}</span>` : ''}${skill.profession ? `<span class="chip">${esc(skill.profession)}</span>` : ''}</span>
             </summary>
             <div class="skill-body">
               ${skill.tags.length ? `<div class="chip-row">${skill.tags.map(tag => `<span class="chip">${esc(tag)}</span>`).join('')}</div>` : ''}
               ${skill.fields.length ? `<dl class="kv">${fieldListHtml(skill.fields)}</dl>` : ''}
               ${skill.effect ? `<p class="skill-effect"><b>效果</b><span>${esc(skill.effect)}</span></p>` : ''}
               ${skill.notes ? `<p class="skill-notes"><b>备注</b><span>${esc(skill.notes)}</span></p>` : ''}
-              ${!skill.tags.length && !skill.fields.length && !skill.effect && !skill.notes ? '<p class="muted">暂无更多详细栏目。</p>' : ''}
+              ${skill.enhancements.length ? `<div class="skill-enhancements"><b>标志物强化效果</b><ul>${skill.enhancements.map(text => `<li>${esc(text)}</li>`).join('')}</ul></div>` : ''}
+              ${!skill.tags.length && !skill.fields.length && !skill.effect && !skill.notes && !skill.enhancements.length ? '<p class="muted">暂无更多详细栏目。</p>' : ''}
             </div>
           </details>`).join('') : '<p class="empty-state">这张角色卡尚未记录技能。</p>';
 
-  const traitsHtml = traits.length ? traits.map(trait => `
-          <article class="trait">
-            <h3>${esc(trait.name)}</h3>
-            ${trait.body ? `<p>${esc(trait.body)}</p>` : ''}
-            ${trait.note ? `<p class="trait-note">${esc(trait.note)}</p>` : ''}
-          </article>`).join('') : '<p class="empty-state">尚未记录特性。</p>';
+  const traitsHtml = traits.length ? traits.map(trait => {
+    const traitPriceLabel = priceLabel(trait.priceStatus);
+    const hasTraitDetails = Boolean(trait.body || trait.fields.length || trait.price || trait.priceNote);
+    return `
+          <details class="trait-card">
+            <summary>
+              <span class="detail-card-head">
+                <span class="detail-card-title">${esc(trait.name)}</span>
+                ${trait.priceStatus ? `<span class="chip chip-gold">${esc(traitPriceLabel)}</span>` : ''}
+                ${trait.preview ? `<span class="detail-card-preview">${esc(trait.preview)}</span>` : ''}
+              </span>
+            </summary>
+            <div class="trait-card-body">
+              ${detailTextHtml('简介', trait.summary)}
+              ${detailTextHtml('效果', trait.effect)}
+              ${detailTextHtml('描述', trait.description)}
+              ${detailTextHtml('备注', trait.notes)}
+              ${detailTextHtml('附注', trait.note)}
+              ${!trait.summary && !trait.effect && !trait.description && !trait.notes && !trait.note && trait.body ? detailTextHtml('内容', trait.body) : ''}
+              ${trait.fields.length ? `<dl class="kv kv-compact">${fieldListHtml(trait.fields)}</dl>` : ''}
+              ${trait.price ? `<p class="item-price"><b>${esc(traitPriceLabel)}</b>：<span>${esc(trait.price)}</span></p>` : ''}
+              ${trait.priceNote ? `<p class="item-price-note">${esc(trait.priceNote)}</p>` : ''}
+              ${!hasTraitDetails ? '<p class="muted">暂无更多详细栏目。</p>' : ''}
+            </div>
+          </details>`;
+  }).join('') : '<p class="empty-state">尚未记录特性。</p>';
 
-  const inventoryHtml = (list) => list.length ? list.map(item => `
-            <li class="item">
-              <div class="item-head"><span class="item-name">${esc(item.name)}</span>${item.meta ? `<span class="item-meta">${esc(item.meta)}</span>` : ''}</div>
-              ${item.description ? `<p class="item-desc">${esc(item.description)}</p>` : ''}
-              ${item.effect ? `<p class="item-desc"><b>效果</b> ${esc(item.effect)}</p>` : ''}
-              ${item.fields.length ? `<dl class="kv kv-compact">${fieldListHtml(item.fields)}</dl>` : ''}
-              ${item.price ? `<p class="item-price">标价：${esc(item.price)}</p>` : ''}
-            </li>`).join('') : '<li class="empty-state">行囊里空空的。</li>';
+  const inventoryHtml = (list) => list.length ? list.map(item => {
+    const itemPriceLabel = priceLabel(item.priceStatus);
+    const hasDetails = Boolean(item.summary || item.effect || item.notes || item.description || item.fields.length || item.price || item.priceNote);
+    return `
+            <details class="item-card">
+              <summary>
+                <span class="detail-card-head">
+                  <span class="item-name detail-card-title">${esc(item.name)}</span>
+                  ${item.meta ? `<span class="item-meta">${esc(item.meta)}</span>` : ''}
+                  ${item.priceStatus ? `<span class="chip chip-gold">${esc(itemPriceLabel)}</span>` : ''}
+                  ${item.preview ? `<span class="detail-card-preview">${esc(item.preview)}</span>` : ''}
+                </span>
+              </summary>
+              <div class="item-card-body">
+                ${detailTextHtml('简介', item.summary)}
+                ${detailTextHtml('效果', item.effect)}
+                ${detailTextHtml('备注', item.notes)}
+                ${detailTextHtml('描述', item.description)}
+                ${item.fields.length ? `<dl class="kv kv-compact">${fieldListHtml(item.fields)}</dl>` : ''}
+                ${item.price ? `<p class="item-price"><b>${esc(itemPriceLabel)}</b>：<span>${esc(item.price)}</span></p>` : ''}
+                ${item.priceNote ? `<p class="item-price-note">${esc(item.priceNote)}</p>` : ''}
+                ${!hasDetails ? '<p class="muted">暂无更多详细栏目。</p>' : ''}
+              </div>
+            </details>`;
+  }).join('') : '<p class="empty-state">行囊里空空的。</p>';
 
   const galleryHtml = gallery.length ? `
       <section class="section">
@@ -609,18 +786,18 @@ export function renderSharePage(share, { shareUrl = '' } = {}) {
     </section>
 
     <section class="section">
-      <div class="section-head"><div><p class="section-kicker">TRAITS</p><h2 class="section-title">特性</h2></div></div>
+      <div class="section-head"><div><p class="section-kicker">TRAITS</p><h2 class="section-title">特性</h2></div><span class="section-note">共 ${esc(traits.length)} 项 · 点击展开详情</span></div>
       <div class="traits">${traitsHtml}
       </div>
     </section>
 
     <section class="section">
-      <div class="section-head"><div><p class="section-kicker">INVENTORY</p><h2 class="section-title">行囊与时空币</h2></div></div>
+      <div class="section-head"><div><p class="section-kicker">INVENTORY</p><h2 class="section-title">行囊与时空币</h2></div><span class="section-note">共 ${esc(backpack.length + warehouse.length)} 项 · 点击展开详情</span></div>
       <div class="inventory-layout">
         <div class="inventory-main">
-          <ul class="items">${inventoryHtml(backpack)}
-          </ul>
-          ${warehouse.length ? `<details class="warehouse"><summary>仓库里的物品（${esc(warehouse.length)} 件）</summary><ul class="items">${inventoryHtml(warehouse)}</ul></details>` : ''}
+          <div class="items">${inventoryHtml(backpack)}
+          </div>
+          ${warehouse.length ? `<details class="warehouse"><summary>仓库里的物品（${esc(warehouse.length)} 件）</summary><div class="items">${inventoryHtml(warehouse)}</div></details>` : ''}
         </div>
         <aside class="coin-card">
           <div class="coin-label">时空币</div>
@@ -1045,19 +1222,34 @@ code { font-family: "SFMono-Regular", Consolas, "Liberation Mono", monospace; }
 .kv-compact .kv-row { grid-template-columns: minmax(64px, 100px) minmax(0, 1fr); }
 .skill-effect, .skill-notes { display: grid; grid-template-columns: 44px minmax(0, 1fr); gap: 8px; margin: 10px 0 0; color: var(--ink-soft); font-size: 13px; white-space: pre-wrap; overflow-wrap: anywhere; }
 .skill-effect b, .skill-notes b { color: var(--gold-deep); font-size: 12px; font-weight: 700; }
-.traits { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 10px; }
-.trait { padding: 14px 16px; border: 1px solid var(--line); border-radius: 14px; background: rgba(255, 251, 243, .52); }
-.trait h3 { margin: 0 0 6px; color: var(--teal-deep); font-family: var(--serif); font-size: 16px; overflow-wrap: anywhere; }
-.trait p { margin: 0; color: var(--ink-soft); font-size: 13px; white-space: pre-wrap; overflow-wrap: anywhere; }
-.trait .trait-note { margin-top: 6px; color: var(--muted); font-size: 12px; }
+.skill-enhancements { margin: 10px 0 0; padding: 9px 11px; border-left: 3px solid var(--gold); border-radius: 0 9px 9px 0; color: var(--ink-soft); background: rgba(250, 235, 200, .32); font-size: 13px; white-space: pre-wrap; overflow-wrap: anywhere; }
+.skill-enhancements b { display: block; margin-bottom: 4px; color: var(--gold-deep); font-size: 12px; }
+.skill-enhancements ul { margin: 0; padding-left: 18px; }
+.skill-enhancements li { white-space: pre-wrap; overflow-wrap: anywhere; }
+.traits { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 10px; }
+.trait-card, .item-card { border: 1px solid var(--line); border-radius: 13px; background: rgba(255, 251, 243, .52); overflow: hidden; }
+.trait-card > summary, .item-card > summary { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; padding: 12px 15px; cursor: pointer; list-style: none; }
+.trait-card > summary::-webkit-details-marker, .item-card > summary::-webkit-details-marker { display: none; }
+.trait-card > summary::after, .item-card > summary::after { content: "＋"; flex: none; color: var(--gold-deep); font-size: 16px; font-weight: 700; line-height: 1.4; }
+.trait-card[open] > summary::after, .item-card[open] > summary::after { content: "－"; }
+.trait-card[open] > summary, .item-card[open] > summary { background: rgba(28, 85, 80, .06); border-bottom: 1px solid var(--line); }
+.detail-card-head { display: flex; flex: 1; flex-wrap: wrap; align-items: baseline; gap: 4px 9px; min-width: 0; }
+.detail-card-title { color: var(--teal-deep); font-family: var(--serif); font-size: 17px; font-weight: 700; overflow-wrap: anywhere; }
+.item-card .detail-card-title { color: var(--ink); font-size: 16px; }
+.detail-card-preview { display: -webkit-box; flex-basis: 100%; max-height: 3.3em; overflow: hidden; color: var(--ink-soft); font-size: 13px; line-height: 1.65; white-space: pre-wrap; overflow-wrap: anywhere; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
+.trait-card[open] .detail-card-preview, .item-card[open] .detail-card-preview { display: none; }
+.trait-card-body, .item-card-body { display: grid; gap: 8px; padding: 12px 15px 15px; }
+.detail-text { display: grid; grid-template-columns: 52px minmax(0, 1fr); gap: 8px; margin: 0; color: var(--ink-soft); font-size: 13px; line-height: 1.65; white-space: pre-wrap; overflow-wrap: anywhere; }
+.detail-text b { color: var(--gold-deep); font-size: 12px; font-weight: 700; }
+.detail-text span { white-space: pre-wrap; overflow-wrap: anywhere; }
+.trait-card .kv, .item-card .kv { margin-top: 0; }
 .inventory-layout { display: grid; grid-template-columns: minmax(0, 1fr) 170px; gap: 14px; align-items: start; }
 .items { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
-.item { padding: 12px 14px; border: 1px solid var(--line); border-radius: 12px; background: rgba(255, 251, 243, .48); }
-.item-head { display: flex; align-items: baseline; flex-wrap: wrap; gap: 8px; }
 .item-name { color: var(--ink); font-family: var(--serif); font-size: 16px; font-weight: 700; overflow-wrap: anywhere; }
 .item-meta { color: var(--muted); font-size: 11px; }
-.item-desc { margin: 5px 0 0; color: var(--ink-soft); font-size: 13px; white-space: pre-wrap; overflow-wrap: anywhere; }
-.item-price { margin: 7px 0 0; color: var(--gold-deep); font-size: 12px; }
+.item-price { margin: 0; color: var(--gold-deep); font-size: 12px; white-space: pre-wrap; overflow-wrap: anywhere; }
+.item-price b { font-weight: 700; }
+.item-price-note { margin: 0; color: var(--muted); font-size: 12px; white-space: pre-wrap; overflow-wrap: anywhere; }
 .warehouse { margin-top: 10px; border: 1px dashed var(--line-strong); border-radius: 12px; padding: 10px 12px; background: rgba(255, 250, 240, .35); }
 .warehouse > summary { cursor: pointer; color: var(--teal); font-weight: 650; font-size: 13px; }
 .warehouse .items { margin-top: 10px; }

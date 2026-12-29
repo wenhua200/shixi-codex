@@ -440,6 +440,12 @@ test('时隙卡册云端服务端到端', async (t) => {
 
   await t.test('云端角色卡：发布、跨设备列表、原码覆盖、只读页转义、越权与管理员删除', async () => {
     const maliciousName = '测试卡<script>alert("x")</script>';
+    const longTraitText = '特性长文·' + '星夜潜行 '.repeat(36) + '·特性长文结束';
+    const longItemSummary = '简介长文·' + '古老火把的来历 '.repeat(28) + '·简介长文结束';
+    const longItemEffect = '效果长文·' + '照亮周围并驱散迷雾 '.repeat(28) + '·效果长文结束';
+    const longItemNotes = '备注长文·' + '不可浸水也不可拆解 '.repeat(28) + '·备注长文结束';
+    const longItemDescription = '描述长文·' + '来自旧时代的遗物 '.repeat(28) + '·描述长文结束';
+    const longItemField = '栏目长文·' + '来源可靠的旧物 '.repeat(28) + '·栏目长文结束';
     const card = {
       app: 'shixi-codex', schema: 1,
       profile: {
@@ -458,12 +464,60 @@ test('时隙卡册云端服务端到端', async (t) => {
       skills: [{
         id: 'skill_1', name: '星火<svg onload=alert(1)>', professionCode: 'mofashi', equipped: true,
         fields: { 类型: '法术', 说明: '<img src=x onerror="alert(2)">' }, notes: '备注<script>alert(3)</script>',
+      }, {
+        id: 'skill_2', name: '旧约回响', professionCode: 'qiyue', equipped: true,
+        fields: { 特征: '契约、回响', 描述: '验证真实职业代码映射。' },
       }],
-      customTraits: [{ id: 'trait_1', name: '夜行者', effect: '在黑暗中视物 <b>测试</b>', note: '注' }],
+      skillSettings: {
+        magicBaseSpells: [{
+          id: 'grant_base', name: '底板·星轨回响', equipped: true,
+          fields: { 特征: '星轨、护盾', 效果: '底板法术效果', 空白栏: '' },
+          notes: '底板备注',
+        }],
+        magicCore: {
+          id: 'core_1', name: '星核法印', equipped: true,
+          addedSpells: [{
+            id: 'grant_core', name: '核心·霜月封存', equipped: true,
+            fields: { 效果: '核心法术效果' },
+          }],
+          enhancements: [
+            { id: 'enh_core_grant', kind: 'grant', target: '', effect: '核心强化：法术范围扩大 <img src=x onerror="alert(6)">' },
+            { id: 'enh_core_feature', kind: 'feature', target: '冰', effect: '特征强化不应出现在给予法术强化列表' },
+          ],
+        },
+        magicMarkers: [{
+          id: 'marker_1', name: '月蚀透镜', equipped: true,
+          addedSpells: [{
+            id: 'grant_marker', name: '标志物·月蚀射线', equipped: true,
+            fields: { 特征: '月蚀、射线', 效果: '标志物法术效果', 空白栏: '' },
+          }],
+          enhancements: [
+            { id: 'enh_marker_grant', kind: 'grant', target: '', effect: '月蚀强化：穿透提升' },
+            { id: 'enh_marker_feature', kind: 'feature', target: '月蚀', effect: '特征强化不应出现在给予法术强化列表' },
+          ],
+        }, {
+          id: 'marker_2', name: '沉睡沙漏', equipped: false,
+          addedSpells: [{
+            id: 'grant_marker_sleep', name: '标志物·流砂停滞', equipped: true,
+            fields: { 效果: '未装载标志物法术效果' },
+          }],
+          enhancements: [
+            { id: 'enh_marker_sleep', kind: 'grant', target: '', effect: '沙漏强化：时间延长' },
+          ],
+        }],
+      },
+      customTraits: [{ id: 'trait_1', name: '夜行者', effect: '在黑暗中视物 <b>测试</b>' + longTraitText, note: '注' }],
       inventory: {
         backpack: [{
           id: 'item_1', name: '火把<script>', quantity: 2, unit: '支', quality: '普通', type: '工具',
-          description: '照亮周围。', fields: [{ key: '来源', value: '初始装备' }],
+          summary: longItemSummary, effect: longItemEffect, notes: longItemNotes,
+          description: longItemDescription, price: '旧币 12', priceStatus: 'legacy_era',
+          priceNote: '旧时代遗物标价，仅作叙事参考。',
+          fields: [
+            { key: '来源', value: '初始装备' },
+            { key: '空白栏目', value: '' },
+            { key: '自定义长栏', value: longItemField },
+          ],
         }],
         warehouse: [],
       },
@@ -578,6 +632,34 @@ test('时隙卡册云端服务端到端', async (t) => {
     assert.ok(page.text.includes('火把&lt;script&gt;'));
     assert.ok(page.text.includes(avatarDataUrl));
     assert.ok(page.text.includes('/s/' + shareCode));
+
+    // Read-only page: granted spells, their source labels and enhancements, plus long-form trait/item details.
+    assert.ok(page.text.includes('<details'));
+    assert.match(page.text, /<details class="skill"/);
+    assert.match(page.text, /<details class="trait-card"/);
+    assert.match(page.text, /<details class="item-card"/);
+    for (const expected of [
+      '旧约回响', '契约人',
+      '底板·星轨回响', '法术基盘底板',
+      '核心·霜月封存', '核心标志物 · 星核法印', '核心强化：法术范围扩大',
+      '标志物·月蚀射线', '标志物 · 月蚀透镜', '月蚀强化：穿透提升',
+      '标志物·流砂停滞', '标志物 · 沉睡沙漏', '沙漏强化：时间延长',
+    ]) {
+      assert.ok(page.text.includes(expected), '分享页应完整包含：' + expected);
+    }
+    assert.ok(page.text.includes('未装载'));
+    assert.ok(page.text.includes(longTraitText));
+    assert.ok(page.text.includes(longItemSummary));
+    assert.ok(page.text.includes(longItemEffect));
+    assert.ok(page.text.includes(longItemNotes));
+    assert.ok(page.text.includes(longItemDescription));
+    assert.ok(page.text.includes(longItemField));
+    assert.ok(page.text.includes('旧时代标价'));
+    assert.ok(page.text.includes('旧时代遗物标价，仅作叙事参考。'));
+    assert.ok(page.text.includes('核心强化：法术范围扩大 &lt;img src=x onerror=&quot;alert(6)&quot;&gt;'));
+    assert.ok(!page.text.includes('<img src=x onerror="alert(6)">'));
+    assert.ok(!page.text.includes('空白栏目'));
+    assert.ok(!page.text.includes('特征强化不应出现在给予法术强化列表'));
 
     const afterPage = await call('/api/cloud/v1/shares/' + encodeURIComponent(shareCode) + '?noCount=1', { client: false });
     assert.equal(afterPage.data.share.views, 2);
