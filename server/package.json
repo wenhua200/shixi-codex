@@ -1,0 +1,17 @@
+{
+  "name": "shixi-codex-server",
+  "version": "0.3.0",
+  "private": true,
+  "type": "module",
+  "description": "时隙卡册后端：角色 SQLite 持久化、官方技能库/物品库与给骰娘插件调用的 HTTP API。不含骰点逻辑或 QQ 接入。",
+  "engines": {
+    "node": ">=22.5.0"
+  },
+  "scripts": {
+    "start": "node src/server.mjs",
+    "dev": "node --watch src/server.mjs",
+    "test": "node --test test/api.test.mjs test/sdk.test.mjs test/items.test.mjs test/skills.test.mjs test/mechanics.test.mjs test/growth.test.mjs test/magic.test.mjs test/formula.test.mjs test/skill-tools.test.mjs test/skill-bonus.test.mjs test/xlsx-import.test.mjs test/frontend.test.mjs test/copy.test.mjs test/item-tools.test.mjs test/images.test.mjs",
+    "sync:skills": "node src/cli.mjs sync-skills",
+    "sync:items": "node src/cli.mjs sync-items"
+  }
+}

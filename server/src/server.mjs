@@ -1,0 +1,95 @@
+#!/usr/bin/env node
+// 时隙卡册后端入口：只负责角色数据、官方技能库/物品库与供骰娘插件调用的 HTTP API。
+// 不包含骰点规则，不连接 QQ / OneBot，不负责 QQ 号与角色的绑定。
+import path from 'node:path';
+import { existsSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
+import { openStore } from './store.mjs';
+import { createApp } from './app.mjs';
+
+const here = path.dirname(fileURLToPath(import.meta.url));
+const serverRoot = path.resolve(here, '..');
+const appRoot = path.resolve(serverRoot, '..');
+
+function intEnv(name, fallback) {
+  const value = process.env[name];
+  if (value === undefined || value === '') return fallback;
+  const number = Number(value);
+  if (!Number.isInteger(number) || number < 0 || number > 65535) throw new Error(`${name} 必须是 0–65535 的整数`);
+  return number;
+}
+
+export function resolveConfig(env = process.env) {
+  const dataDir = env.SHIXI_DATA_DIR ? path.resolve(env.SHIXI_DATA_DIR) : path.join(serverRoot, 'data');
+  return {
+    host: env.SHIXI_HOST || '127.0.0.1',
+    port: intEnv('SHIXI_PORT', intEnv('PORT', 8787)),
+    dbPath: env.SHIXI_DB_PATH === ':memory:' ? ':memory:' : (env.SHIXI_DB_PATH ? path.resolve(env.SHIXI_DB_PATH) : path.join(dataDir, 'shixi.db')),
+    snapshotPath: env.SHIXI_SKILLS_SNAPSHOT ? path.resolve(env.SHIXI_SKILLS_SNAPSHOT) : path.join(serverRoot, 'data', 'official-skills.snapshot.json'),
+    itemsSnapshotPath: env.SHIXI_ITEMS_SNAPSHOT ? path.resolve(env.SHIXI_ITEMS_SNAPSHOT) : path.join(serverRoot, 'data', 'official-items.snapshot.json'),
+    indexPath: env.SHIXI_INDEX_HTML ? path.resolve(env.SHIXI_INDEX_HTML) : path.join(appRoot, 'index.html'),
+    adminToken: env.SHIXI_ADMIN_TOKEN || '',
+  };
+}
+
+export async function startServer({ env = process.env, quiet = false } = {}) {
+  const config = resolveConfig(env);
+  const store = openStore({ dbPath: config.dbPath, snapshotPath: config.snapshotPath, forceSeed: env.SHIXI_RESEED === '1' });
+  const seed = store.seedOfficialFromFile(config.snapshotPath);
+  const itemSeed = store.seedOfficialItemsFromFile(config.itemsSnapshotPath);
+  const server = createApp({
+    store,
+    indexPath: config.indexPath,
+    adminToken: config.adminToken,
+    disableAdminSync: env.SHIXI_DISABLE_ADMIN_SYNC === '1',
+  });
+
+  await new Promise((resolve, reject) => {
+    const onError = error => { server.off('listening', onListening); reject(error); };
+    const onListening = () => { server.off('error', onError); resolve(); };
+    server.once('error', onError);
+    server.once('listening', onListening);
+    server.listen(config.port, config.host);
+  });
+  const address = server.address();
+  const baseUrl = `http://${config.host === '0.0.0.0' ? '127.0.0.1' : config.host}:${address.port}`;
+  const stats = store.stats();
+  if (!quiet) {
+    console.log('');
+    console.log('  时隙卡册后端已启动');
+    console.log(`  角色卡网页   ${baseUrl}/`);
+    console.log(`  接口健康检查 ${baseUrl}/api/v1/health`);
+    const apiDocs = path.join(serverRoot, 'API.md');
+    if (existsSync(apiDocs)) console.log(`  API 文档     ${apiDocs}`);
+    console.log(`  数据库       ${config.dbPath}`);
+    console.log(`  官方技能      ${stats.officialSkills} 条${seed.changed ? '（已从快照同步）' : '（与快照一致）'}`);
+    console.log(`  官方物品      ${stats.officialItems} 条${itemSeed.changed ? '（已从快照同步）' : '（与快照一致）'}`);
+    console.log(`  已保存角色   ${stats.characters} 张`);
+    console.log('  仅提供角色卡后端，不含骰点逻辑、不连接 QQ。按 Ctrl+C 停止。');
+    console.log('');
+  }
+  return { server, store, config, baseUrl };
+}
+
+const isCli = process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url);
+if (isCli) {
+  startServer().then(({ server }) => {
+    let closing = false;
+    const stop = reason => {
+      if (closing) return;
+      closing = true;
+      console.log(`\n收到 ${reason}，正在保存并关闭后端…`);
+      server.close(() => process.exit(0));
+      setTimeout(() => process.exit(1), 5000).unref();
+    };
+    process.on('SIGINT', () => stop('SIGINT'));
+    process.on('SIGTERM', () => stop('SIGTERM'));
+    // The packaged desktop shell asks for a graceful save/close over its private IPC channel.
+    process.on('message', message => { if (message && message.type === 'shutdown') stop('desktop_shutdown'); });
+    process.on('disconnect', () => stop('desktop_disconnected'));
+  }).catch(error => {
+    console.error('时隙卡册后端启动失败：', error && error.message ? error.message : error);
+    if (error && error.code === 'EADDRINUSE') console.error('端口已被占用，可用环境变量 SHIXI_PORT 换一个端口。');
+    process.exit(1);
+  });
+}

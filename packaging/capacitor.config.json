@@ -1,0 +1,13 @@
+{
+  "appId": "com.shixi.codex",
+  "appName": "时隙卡册",
+  "webDir": "mobile/www",
+  "server": {
+    "androidScheme": "https",
+    "cleartext": false
+  },
+  "android": {
+    "allowMixedContent": false,
+    "webContentsDebuggingEnabled": false
+  }
+}

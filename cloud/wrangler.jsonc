@@ -1,0 +1,25 @@
+{
+  // 《时隙卡册》独立云端服务（Cloudflare Workers + D1，零第三方 npm 依赖）
+  "name": "shixi-codex-cloud",
+  "main": "src/worker.mjs",
+  "compatibility_date": "2026-12-28",
+  "observability": {
+    "enabled": true,
+    "traces": {
+      "enabled": true
+    }
+  },
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "shixi-codex-cloud",
+      "database_id": "12daff8f-2ebb-47b4-bb28-ed834e6e1f30"
+    }
+  ],
+  "routes": [
+    {
+      "pattern": "not-don-quixote.kdns.fr",
+      "custom_domain": true
+    }
+  ]
+}

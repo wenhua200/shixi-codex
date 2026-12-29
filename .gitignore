@@ -1,0 +1,48 @@
+# 本地角色数据库与个人数据（严禁提交）
+server/data/shixi.db
+server/data/shixi.db-*
+server/data/*.db
+server/data/*.db-*
+server/data/*.sqlite
+server/data/*.bak
+
+# 云端数据库自动备份与 Wrangler 本地状态（含用户数据，严禁提交）
+cloud/backups/
+cloud/.wrangler/
+cloud/dist/
+.dev.vars
+
+# 密钥、证书与本地环境变量
+.env
+.env.*
+*.keystore
+*.jks
+*.p12
+*.pem
+*.key
+credentials.json
+cloud-backup.json
+
+# 安装包发布产物（大体积二进制通过 GitHub Releases 分发）
+release/
+
+# 依赖与构建中间产物
+node_modules/
+packaging/node_modules/
+packaging/windows/stage/
+packaging/windows/dist/
+packaging/mobile/www/
+packaging/mobile/runtime/generated-reference.mjs
+packaging/android/.gradle/
+packaging/android/build/
+packaging/android/app/build/
+packaging/android/app/src/main/assets/public/
+packaging/android/local.properties
+
+# Python / 系统 / 日志缓存
+__pycache__/
+*.pyc
+*.log
+.DS_Store
+Thumbs.db
+desktop.ini

@@ -1,0 +1,101 @@
+{
+  "schemaVersion": 1,
+  "professions": [
+    {
+      "code": "wuzhe",
+      "name": "武者",
+      "skillType": "武技",
+      "summary": "以气劲、身法与体魄施展的近战武学。",
+      "fields": [
+        { "key": "特征", "label": "特征", "role": "tags", "placeholder": "用逗号或顿号分隔，例：基础、内功" },
+        { "key": "描述", "label": "描述", "role": "description", "placeholder": "这项武技的背景、定位与整体描述……" },
+        { "key": "需求", "label": "需求", "role": "meta", "placeholder": "学习或使用条件，例：无" },
+        { "key": "被动效果", "label": "被动效果", "role": "effect", "placeholder": "被动效果（没有可留空）" },
+        { "key": "主动效果", "label": "主动效果", "role": "effect", "placeholder": "主动施展时的动作、消耗与效果……" },
+        { "key": "ps", "label": "ps", "role": "notes", "placeholder": "原表的 ps 补充说明（可留空）" }
+      ]
+    },
+    {
+      "code": "keji",
+      "name": "科技战士",
+      "skillType": "预存序列",
+      "summary": "科技战士以等级、自身与设备需求驱动的 x 能量能力。",
+      "fields": [
+        { "key": "等级", "label": "等级", "role": "meta", "placeholder": "例：lv3" },
+        { "key": "自身需求", "label": "自身需求", "role": "meta", "placeholder": "例：生命值上限300" },
+        { "key": "设备需求", "label": "设备需求", "role": "meta", "placeholder": "例：生体变压器" },
+        { "key": "效果", "label": "效果", "role": "effect", "placeholder": "这项预存序列的完整效果……" },
+        { "key": "ps", "label": "ps", "role": "notes", "placeholder": "原表的 ps 补充说明（可留空）" }
+      ]
+    },
+    {
+      "code": "qiyue",
+      "name": "契约人",
+      "skillType": "契约书",
+      "summary": "以代偿与约束为代价、通过刻印订立的契约。",
+      "fields": [
+        { "key": "代偿", "label": "代偿", "role": "meta", "placeholder": "例：25精神力" },
+        { "key": "约束", "label": "约束", "role": "meta", "placeholder": "例：不可进入恐惧状态 / 无" },
+        { "key": "描述", "label": "描述", "role": "effect", "placeholder": "原表「描述」栏：契约的具体效果与说明……" },
+        { "key": "ps", "label": "ps", "role": "notes", "placeholder": "原表的 ps 补充说明（可留空）" }
+      ]
+    },
+    {
+      "code": "mofa",
+      "name": "魔法师",
+      "skillType": "魔法",
+      "summary": "标注施法时间、距离、条件、释放难度与持续时间的法术。",
+      "fields": [
+        { "key": "特征", "label": "特征", "role": "tags", "placeholder": "用逗号或顿号分隔，例：传承、元素、信仰" },
+        { "key": "施法时间", "label": "施法时间", "role": "meta", "placeholder": "例：1动作" },
+        { "key": "施法距离", "label": "施法距离", "role": "meta", "placeholder": "例：100米" },
+        { "key": "其他条件", "label": "其他条件", "role": "meta", "placeholder": "例：无 / 保持专注" },
+        { "key": "释放难度", "label": "释放难度", "role": "meta", "placeholder": "例：22" },
+        { "key": "持续时间", "label": "持续时间", "role": "meta", "placeholder": "例：立即" },
+        { "key": "效果", "label": "效果", "role": "effect", "placeholder": "这项魔法的施法效果……" },
+        { "key": "相关法术&备注", "label": "相关法术&备注", "role": "notes", "placeholder": "相关法术、变体与备注（可留空）" }
+      ]
+    },
+    {
+      "code": "yineng",
+      "name": "异能者",
+      "skillType": "灵术",
+      "summary": "以学派与学习条件区分、兼有被动与主动效果的灵术。",
+      "fields": [
+        { "key": "特征", "label": "特征", "role": "tags", "placeholder": "用逗号或顿号分隔，例：通用、基础" },
+        { "key": "学习条件", "label": "学习条件", "role": "meta", "placeholder": "例：至少上过一次战职课程" },
+        { "key": "学派", "label": "学派", "role": "meta", "placeholder": "例：碎律灵术" },
+        { "key": "被动效果", "label": "被动效果", "role": "effect", "placeholder": "被动效果（没有可留空）" },
+        { "key": "主动效果", "label": "主动效果", "role": "effect", "placeholder": "主动施放时的动作、消耗与效果……" },
+        { "key": "ps", "label": "ps", "role": "notes", "placeholder": "原表的 ps 补充说明（可留空）" }
+      ]
+    },
+    {
+      "code": "miqi",
+      "name": "秘器师",
+      "skillType": "魂技",
+      "summary": "以品质、来源、铸造魂力、消耗与冷却记录的魂技。",
+      "fields": [
+        { "key": "品质", "label": "品质", "role": "badge", "placeholder": "例：绿 / 蓝" },
+        { "key": "特征", "label": "特征", "role": "tags", "placeholder": "用逗号或顿号分隔，例：杀伐、荣光" },
+        { "key": "来源", "label": "来源", "role": "meta", "placeholder": "例：剑" },
+        { "key": "铸造魂力", "label": "铸造魂力", "role": "meta", "placeholder": "例：50" },
+        { "key": "消耗", "label": "消耗", "role": "meta", "placeholder": "例：无 / 1枚普通碎灵" },
+        { "key": "冷却", "label": "冷却", "role": "meta", "placeholder": "例：无 / 3回合" },
+        { "key": "效果", "label": "效果", "role": "effect", "placeholder": "这项魂技的完整效果……" },
+        { "key": "ps", "label": "ps", "role": "notes", "placeholder": "原表的 ps 补充说明（可留空）" }
+      ]
+    }
+  ],
+  "mechanics": {
+    "magicBases": [
+      { "code": "other", "label": "其他 / 未定底板", "bonus": 0, "note": "未采用下列常见底板时不加法术位。" },
+      { "code": "grimoire", "label": "魔导书型", "bonus": 3, "note": "常见基盘：法术栏 +3。" },
+      { "code": "sandbox", "label": "沙盘型", "bonus": 5, "note": "常见基盘：法术栏 +5。" },
+      { "code": "crystal", "label": "水晶球型", "bonus": 3, "note": "常见基盘：法术栏 +3；其他附赠效果请按桌另行记录。" },
+      { "code": "staff", "label": "权杖型", "bonus": 3, "note": "常见基盘：法术栏 +3；其他附赠效果请按桌另行记录。" }
+    ],
+    "terminal": { "minLevel": 2, "defaultSlots": 4 },
+    "restNote": "更换装配通常在长休时进行；本卡只校验并记录当前装配，不追踪现实时间。"
+  }
+}

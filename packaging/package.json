@@ -1,0 +1,26 @@
+{
+  "name": "shixi-codex-packaging",
+  "version": "0.4.0",
+  "private": true,
+  "description": "Build tooling for the Shixi Codex Windows installer and Android APK.",
+  "scripts": {
+    "build:android-web": "node mobile/build-runtime.mjs",
+    "build:android": "node mobile/build-apk.mjs",
+    "build:win": "node windows/build-win.mjs",
+    "test:runtime": "node --test mobile/runtime/runtime.test.mjs"
+  },
+  "dependencies": {
+    "@capacitor/android": "8.7.2",
+    "@capacitor/core": "8.7.2",
+    "buffer": "6.0.3",
+    "js-sha256": "1.1.0",
+    "path-browserify": "1.0.1",
+    "sql.js": "1.17.0"
+  },
+  "devDependencies": {
+    "@capacitor/cli": "8.7.2",
+    "electron": "45.8.2",
+    "electron-builder": "26.18.0",
+    "esbuild": "0.28.2"
+  }
+}

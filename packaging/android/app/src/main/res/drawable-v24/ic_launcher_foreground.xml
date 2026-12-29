@@ -1,0 +1,11 @@
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:aapt="http://schemas.android.com/aapt"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportHeight="108"
+    android:viewportWidth="108">
+    <!-- Derived from the in-app Shixi Codex orbit-and-star brand mark. -->
+    <path android:fillColor="#F3D58A" android:pathData="M54,28 L60.4,47.6 L80,54 L60.4,60.4 L54,80 L47.6,60.4 L28,54 L47.6,47.6 Z" />
+    <path android:fillColor="#8FD3E8" android:pathData="M55,25 A29,12 0 1,0 55,83 A29,12 0 1,0 55,25 M55,28.3 A25.7,8.7 0 1,1 55,79.7 A25.7,8.7 0 1,1 55,28.3 Z" android:fillType="evenOdd" />
+    <path android:fillColor="#8FD3E8" android:pathData="M78,40 m-3,0 a3,3 0 1,0 6,0 a3,3 0 1,0 -6,0" />
+</vector>

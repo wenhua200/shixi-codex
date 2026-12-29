@@ -1,0 +1,9 @@
+{
+  "name": "shixi-codex-desktop",
+  "productName": "时隙卡册",
+  "version": "0.4.0",
+  "private": true,
+  "description": "时隙卡册 · 全时空领域独立角色卡（Windows 桌面版）",
+  "main": "main.cjs",
+  "author": "时隙卡册"
+}
