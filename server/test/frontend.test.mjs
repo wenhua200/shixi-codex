@@ -927,9 +927,12 @@ test('第三批 UI/UX 优化：网络感知、云端骨架与离线降级统一�
   for (const usage of usages) assert.match(usage, /SERVER_ACTIVE_KEY/, 'localStorage 仍只用于记住上次选中的角色 ID');
 });
 
-test('行囊同步标志物与法术基盘：默认可折叠收起并在重绘时保留展开态', () => {
+test('行囊同步标志物、法术基盘与普通物品：默认可折叠收起并在重绘时保留展开态', () => {
   assert.ok(appSource.includes('<details class="core-gear-card magic-base-gear" data-persist-open="core-gear:magic-base">'), '行囊中同步的法术基盘应可折叠且带状态保持');
   assert.ok(appSource.includes('<details class="core-gear-card magic-marker-gear'), '行囊中同步的标志物卡应使用可折叠 details 面板');
   assert.ok(appSource.includes('data-persist-open="core-gear:marker:'), '行囊中同步的标志物卡应支持重绘保持展开态');
   assert.equal(appSource.includes('<article class="core-gear-card magic-marker-gear'), false, '行囊标志物卡不应再使用不可折叠的 article');
+  assert.ok(appSource.includes('data-action="toggle-inventory-item"'), '行囊普通物品卡应支持点击展开/收起详情');
+  assert.ok(appSource.includes('openInventoryItems'), '行囊普通物品展开状态应在重绘时保留');
+  assert.ok(styles.includes('.item-card-toggle') && styles.includes('.item-card-preview'), 'src/styles.css 应包含普通物品折叠展开样式');
 });

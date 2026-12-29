@@ -7357,9 +7357,19 @@
       sections.push({ key: 'legacy', label: '旧版说明预览', icon: 'scroll', value: preview });
     }
     const name = String(item.name || '').trim() || '未命名物品';
-    return `<article class="inventory-item item-summary-card ${item.officialItemId ? 'official-copy' : ''}" data-item-id="${esc(item.id)}" ${item.officialItemId ? `data-official-item-id="${esc(item.officialItemId)}"` : ''}>
+    const hasDetails = Boolean(fieldChips.length || sections.length);
+    const isOpen = hasDetails && Boolean(ui.openInventoryItems && ui.openInventoryItems[item.id]);
+    const previewSource = sections.length
+      ? sections[0].value
+      : (String(item.price || '').trim() ? `售价 ${item.price}` : '');
+    const previewText = String(previewSource || '').replace(/\s+/g, ' ').trim();
+    const titleInner = `${qualityBadgeHtml(item.quality)}<strong>${esc(name)}</strong>${item.type ? `<span class="item-type-tag">${esc(item.type)}</span>` : ''}${format && format.code !== 'blank' ? `<span class="item-format-tag">${esc(format.name)}</span>` : ''}${item.officialItemId ? `<span class="inventory-origin-tag">官方副本</span>` : ''}`;
+    const titleHtml = hasDetails
+      ? `<div class="item-card-title"><button type="button" class="item-card-toggle" data-action="toggle-inventory-item" data-id="${esc(item.id)}" aria-expanded="${isOpen}" title="${isOpen ? '点击收起物品详情' : '点击展开物品详情'}"><span class="item-card-toggle-main">${titleInner}</span><span class="item-card-chevron" aria-hidden="true">${icon('chevron')}</span></button>${item.officialItemId ? originHelp : ''}</div>`
+      : `<div class="item-card-title">${titleInner}${item.officialItemId ? originHelp : ''}</div>`;
+    return `<article class="inventory-item item-summary-card ${item.officialItemId ? 'official-copy' : ''} ${hasDetails ? 'has-details' : ''} ${isOpen ? 'is-open' : ''}" data-item-id="${esc(item.id)}" ${item.officialItemId ? `data-official-item-id="${esc(item.officialItemId)}"` : ''}>
       <div class="item-card-head">
-        <div class="item-card-title">${qualityBadgeHtml(item.quality)}<strong>${esc(name)}</strong>${item.type ? `<span class="item-type-tag">${esc(item.type)}</span>` : ''}${format && format.code !== 'blank' ? `<span class="item-format-tag">${esc(format.name)}</span>` : ''}${item.officialItemId ? `<span class="inventory-origin-tag">官方副本</span>${originHelp}` : ''}</div>
+        ${titleHtml}
         <div class="item-card-actions">
           ${columns.includes('数量') ? `<span class="item-qty-stepper" aria-label="数量步进">
             <button type="button" data-action="adjust-item-qty" data-kind="${kind}" data-id="${esc(item.id)}" data-delta="-1" aria-label="减少${esc(name)}数量" title="减少数量">−</button>
@@ -7380,8 +7390,11 @@
           </details>
         </div>
       </div>
-      ${fieldChips.length ? `<div class="item-field-chips">${fieldChips.join('')}</div>` : ''}
-      ${sections.length ? `<div class="item-card-sections">${sections.map(section => `<section class="item-card-section is-${section.key}"><h4>${icon(section.icon)}${section.label}</h4><p>${esc(section.value)}</p></section>`).join('')}</div>` : ''}
+      ${hasDetails && previewText ? `<button type="button" class="item-card-preview" data-action="toggle-inventory-item" data-id="${esc(item.id)}" ${isOpen ? 'hidden' : ''} title="点击展开物品详情">${esc(previewText)}</button>` : ''}
+      ${hasDetails ? `<div class="item-card-body" ${isOpen ? '' : 'hidden'}>
+        ${fieldChips.length ? `<div class="item-field-chips">${fieldChips.join('')}</div>` : ''}
+        ${sections.length ? `<div class="item-card-sections">${sections.map(section => `<section class="item-card-section is-${section.key}"><h4>${icon(section.icon)}${section.label}</h4><p>${esc(section.value)}</p></section>`).join('')}</div>` : ''}
+      </div>` : ''}
     </article>`;
   }
 
@@ -8365,6 +8378,7 @@
     itemSelectedId: null,
     selectedMarkerId: null,
     openGrantKeys: {},
+    openInventoryItems: {},
     markerDialog: null,
     itemEditor: null,
     starterClassTab: '武者',
@@ -10897,6 +10911,28 @@
       markChanged();
       renderRoute({ keepScroll: true });
       openItemDialog(kind, item.id);
+      return;
+    }
+    if (action === 'toggle-inventory-item') {
+      const id = String(element.dataset.id || '').trim();
+      if (!id) return;
+      if (!ui.openInventoryItems || typeof ui.openInventoryItems !== 'object') ui.openInventoryItems = {};
+      const next = !ui.openInventoryItems[id];
+      if (next) ui.openInventoryItems[id] = true;
+      else delete ui.openInventoryItems[id];
+      const card = element.closest('.item-summary-card');
+      if (card) {
+        card.classList.toggle('is-open', next);
+        const toggle = card.querySelector('.item-card-toggle');
+        if (toggle) {
+          toggle.setAttribute('aria-expanded', String(next));
+          toggle.title = next ? '点击收起物品详情' : '点击展开物品详情';
+        }
+        const preview = card.querySelector('.item-card-preview');
+        if (preview) preview.hidden = next;
+        const body = card.querySelector('.item-card-body');
+        if (body) body.hidden = !next;
+      }
       return;
     }
     if (action === 'edit-inventory-item') {

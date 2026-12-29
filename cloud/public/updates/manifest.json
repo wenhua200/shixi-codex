@@ -1,19 +1,19 @@
 {
   "schemaVersion": 1,
   "hotfix": {
-    "version": "0.4.1+9",
+    "version": "0.4.1+10",
     "coreVersion": "0.4.1",
     "minCoreVersion": "0.4.1",
-    "sha256": "36db5496b9d9705772677e88b9f1c3997f61cad00bbd3a3ed6de49eb97df7f7e",
-    "sizeBytes": 1876235,
-    "url": "https://not-don-quixote.kdns.fr/updates/index.html?v=0.4.1%2B9&h=36db5496b9d9",
-    "notes": "修复行囊背包中与职业核心同步的标志物和法术基盘无法收起详情的问题（默认折叠、点击展开并在局部重绘时记住展开状态）",
-    "publishedAt": "2026-12-29T09:09:05.677Z"
+    "sha256": "921a62a43af6dfc7b230b0a9cc09a5181968a488070542bdd1a72ac8ebb1d103",
+    "sizeBytes": 1879698,
+    "url": "https://not-don-quixote.kdns.fr/updates/index.html?v=0.4.1%2B10&h=921a62a43af6",
+    "notes": "行囊背包与仓库中的普通物品、同步标志物及法术基盘现已统一支持默认折叠、点击展开完整详情，并在重绘时保留展开状态",
+    "publishedAt": "2026-12-29T09:10:49.579Z"
   },
   "installer": {
     "version": "0.4.1",
     "notes": "内置前端热更新与大版本更新提醒底座，修复魔法原文特征解析",
     "releaseUrl": "https://github.com/wenhua200/shixi-codex/releases/latest",
-    "publishedAt": "2026-12-29T09:09:05.677Z"
+    "publishedAt": "2026-12-29T09:10:49.579Z"
   }
 }
