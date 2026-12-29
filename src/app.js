@@ -159,8 +159,7 @@
     return String(value ?? '').replace(/[&<>"']/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch]));
   }
 
-  // Approved interface explanations live in 界面文案.md and are embedded by
-  // build.mjs. Static labels and technical errors stay in their original code.
+  // Approved interface copy lives in src/copy/*.md and is embedded by build.mjs.
   function uiCopy(id, index = 0, vars = {}) {
     const block = (UI_COPY[id] || [])[index];
     if (block === undefined) return '';

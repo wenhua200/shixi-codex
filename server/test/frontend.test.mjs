@@ -63,9 +63,9 @@ test('已构建的 index.html 与仅后端模式源码同步，不再含离线�
   ]) {
     assert.equal(bundle.includes(removed), false, 'index.html 仍包含已移除的离线模式代码/样式/文案：' + removed);
   }
-  // 本轮：源码与构建产物都必须包含自动成长、自选提醒、属性增减项与可消耗生命/精神力界面。
+  // 自动成长、自选提醒、属性增减项与可消耗生命/精神力界面。
   for (const current of ['TALENT_GROWTH_RULES', '升级自动成长', '升级自选天赋', '属性增减项', '仅改属性值', '消耗 / 回复', 'talent-choice-reminder', 'vitalCurrentInput', 'currentHp', 'currentSp']) {
-    assert.ok(appSource.includes(current), 'src/app.js 缺少本轮功能标记：' + current);
+    assert.ok(appSource.includes(current), 'src/app.js 缺少自动成长/属性界面标记：' + current);
     assert.ok(bundle.includes(current), 'index.html 不是由当前源码构建，缺少：' + current);
   }
   // 魔法师生活质量：可消耗智力、可手填加值、职业核心内的标志物工坊、法术并入统一检索、标志物原文解析与三类效果。

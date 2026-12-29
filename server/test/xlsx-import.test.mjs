@@ -679,25 +679,24 @@ test('非标准内容全部干净丢弃并报告，同时标准数据仍正常�
   assert.equal(character.inventory.warehouse.some(item => item.name.includes('非标准')), false);
 });
 
-test('萧唐非标准 xlsx 冒烟：不崩溃且返回非空警告', t => {
-  const candidates = [];
-  for (const directory of [path.resolve(appRoot, '..'), appRoot]) {
-    if (!existsSync(directory)) continue;
-    let names = [];
-    try { names = readdirSync(directory); } catch (error) { names = []; }
-    for (const name of names) {
-      if (name.endsWith('.xlsx') && name.includes('萧唐')) candidates.push(path.join(directory, name));
-    }
-  }
-  if (!candidates.length) {
-    t.skip('工作区不存在萧唐 xlsx 文件');
-    return;
-  }
-  const filePath = candidates.find(item => path.basename(item) === '萧唐.xlsx') || candidates[0];
-  const result = parseXlsxCharacter(readFileSync(filePath), { fileName: path.basename(filePath), skillTools, itemTools });
+test('大幅魔改的非标准 xlsx 冒烟：不崩溃且返回非空丢弃提醒', () => {
+  const sheets = createStandardSheets();
+  // 模拟玩家大幅魔改表头、在标准区外乱写并添加额外工作表。
+  const baseRows = rowsOf(sheets, '基础');
+  put(baseRows, 3, 'B', '魔改测试角色');
+  put(baseRows, 10, 'C', '武者');
+  put(baseRows, 12, 'C', 4);
+  put(baseRows, 30, 'A', '额外手写备注');
+  put(baseRows, 30, 'Z', '越界单元格');
+  const relRows = rowsOf(sheets, '人际关系');
+  put(relRows, 2, 'B', '已被改动的表头');
+  put(relRows, 4, 'B', '路人甲');
+  sheets.push({ name: '自制扩展页', rows: { 1: { A: '说明', B: '非标准内容' } } });
+
+  const result = parseXlsxCharacter(buildXlsx(sheets), { fileName: 'modified-custom.xlsx', skillTools, itemTools });
   assert.ok(result.character && result.character.profile, '应返回角色对象');
-  assert.ok(result.character.profile.name.length > 0);
-  assert.ok(result.warnings.length > 0, '非标准萧唐角色卡应返回丢弃提醒');
+  assert.equal(result.character.profile.name, '魔改测试角色');
+  assert.ok(result.warnings.length >= 2, '非标准改动角色卡应返回多条丢弃提醒');
   assert.ok(result.warnings.every(item => item.sheet && item.reason));
 });
 

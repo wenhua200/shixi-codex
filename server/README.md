@@ -1,233 +1,75 @@
-# 时隙卡册后端
+# 时隙卡册本地后端 (`server/`)
 
-角色卡的共享数据层 + 官方技能库/官方物品库 + 给现有 QQ 骰娘插件调用的 API 与适配客户端。
+《时隙卡册》本地 Node.js 后端，基于 Node 22+/24+ 内置 `node:sqlite` 持久化数据，零外部 npm 运行时依赖，同时供浏览器本地版、Windows 桌面客户端和 Android 离线运行层（通过 `sql.js` 复用同一套路由与规则模块）使用。
 
-**职责边界（按需求约定）**：只做角色卡后端。骰点/检定引擎、QQ 消息、OneBot 11 连接、QQ 号与角色绑定都不在这里。已有骰娘继续做它原本的事，以后在骰娘侧写插件调用这里的接口。
+---
 
-完整的 API 参考见 [`API.md`](API.md)，OneBot 11 侧插件的对接约定见 [`adapters/onebot11/README.md`](adapters/onebot11/README.md)。
+## 启动与环境变量
 
-## 快速启动
-
-要求：**Node.js 24.x**（本项目在 v24.22.3 上开发验证；最低需要带 `node:sqlite` 的 Node ≥ 22.5）。**不需要 `npm install`，没有第三方 npm 依赖。**
-
-在 `时隙卡册` 文件夹双击：
-
-```text
-启动后端.cmd
+```bash
+# 直接启动（默认监听 http://127.0.0.1:8787）
+node server/src/server.mjs
 ```
 
-或者 PowerShell / 终端：
+常用环境变量：
 
-```powershell
-cd "时隙卡册\server"
-node src/server.mjs
-```
+| 变量 | 默认值 | 说明 |
+| :--- | :--- | :--- |
+| `SHIXI_HOST` | `127.0.0.1` | 监听地址（默认仅本机可访问） |
+| `SHIXI_PORT` | `8787` | 监听端口 |
+| `SHIXI_DB_PATH` | `server/data/shixi.db` | SQLite 数据库文件路径 |
+| `SHIXI_INDEX_HTML` | `index.html` | 托管的前端单文件 HTML 路径 |
+| `SHIXI_ADMIN_TOKEN` | 空 | 本地管理同步令牌（留空则关闭本地管理同步路由） |
 
-启动成功会看到：
+---
 
-```text
-时隙卡册后端已启动
-角色卡网页   http://127.0.0.1:8787/
-接口健康检查 http://127.0.0.1:8787/api/v1/health
-官方技能      91 条（已从快照同步）
-官方物品      27 条（已从快照同步）
-```
+## 核心 API 概览（`/api/v1`）
 
-用浏览器打开 `http://127.0.0.1:8787/` 使用角色卡：角色数据、官方技能库和官方物品库全部来自后端。
+- **健康检查**：`GET /api/v1/health`
+- **角色管理**：
+  - `GET /api/v1/characters`、`POST /api/v1/characters`
+  - `GET /api/v1/characters/:id`、`PUT /api/v1/characters/:id`（带 `baseRevision` 乐观锁）、`DELETE /api/v1/characters/:id`
+  - `POST /api/v1/characters/:id/clone`、`GET /api/v1/characters/:id/derived`
+  - `POST /api/v1/characters/:id/skills/official`、`DELETE /api/v1/characters/:id/skills/:skillId`
+  - `POST /api/v1/characters/:id/items/official`
+- **立绘与头像**：
+  - `GET /api/v1/characters/:id/images`、`POST /api/v1/characters/:id/images`
+  - `GET /api/v1/characters/:id/images/:imageId`、`DELETE /api/v1/characters/:id/images/:imageId`
+  - `GET /api/v1/characters/:id/avatar`、`PUT /api/v1/characters/:id/avatar`
+- **官方目录与云端同步**：
+  - `GET /api/v1/official-skills`、`GET /api/v1/official-skills/:id`
+  - `GET /api/v1/official-items`、`GET /api/v1/official-items/:id`
+  - `POST /api/v1/official-catalog/apply`（接收云端拉取的官方技能/物品快照并写入本地 SQLite）
 
-- **仅支持后端模式。** 页面必须由本后端托管并通过 `http://127.0.0.1:8787/` 访问。直接双击 `index.html`（`file://`）只会看到「仅支持后端模式」的提示，不会加载角色，也不会读写浏览器本机存档；放到其他普通静态服务器上也没有 `/api/v1`，页面会提示连接不上后端。
-- 浏览器和骰娘插件访问同一个后端地址，共用同一份 SQLite 数据。网页自动保存后，插件下一次 GET 就可见；插件用原子接口加技能/物品后，网页刷新可见。
-- 默认只监听 `127.0.0.1:8787`。不要直接把本后端暴露到公网；它没有用户登录层。
-- 停止：终端按 `Ctrl+C`。SQLite 使用 WAL，正常停机会关闭连接。
+---
 
-### 可选环境变量
-
-| 变量 | 默认 | 说明 |
-| --- | --- | --- |
-| `SHIXI_HOST` | `127.0.0.1` | 监听地址；同机插件用默认即可，可信局域网可设 `0.0.0.0` 并自加防火墙/反代 |
-| `SHIXI_PORT` / `PORT` | `8787` | 监听端口 |
-| `SHIXI_DATA_DIR` | `server/data` | 数据目录 |
-| `SHIXI_DB_PATH` | `server/data/shixi.db` | SQLite 数据库路径；测试可用 `:memory:`（重启清空，不用于正式存档） |
-| `SHIXI_INDEX_HTML` | `../index.html` | 要托管的前端构建 |
-| `SHIXI_SKILLS_SNAPSHOT` | `server/data/official-skills.snapshot.json` | 启动时检查的官方技能快照 |
-| `SHIXI_ITEMS_SNAPSHOT` | `server/data/official-items.snapshot.json` | 启动时检查的官方物品快照 |
-| `SHIXI_RESEED` | 未设置 | 设为 `1` 时启动强制从技能/物品快照重灌目录 |
-| `SHIXI_ADMIN_TOKEN` | 未设置 | 设置后 `/api/v1/admin/official-skills/sync` 与 `/api/v1/admin/official-items/sync` 需要请求头 `X-Shixi-Admin-Token` 或 Bearer 令牌；未设置时只允许本机回环请求 |
-
-## 数据保存
-
-```text
-时隙卡册/server/data/
-├─ shixi.db                        ← 角色 + 官方技能目录 + 官方物品目录 的 SQLite 数据库（首次启动/升级自动建表）
-├─ shixi.db-wal / shixi.db-shm     ← SQLite WAL 运行时文件（正常停止后会合并）
-├─ official-skills.snapshot.json   ← 当前导入的官方技能规范快照（由腾讯文档技能表导出）
-└─ official-items.snapshot.json    ← 当前导入的官方物品规范快照（由腾讯文档物品表导出，含价格状态）
-```
-
-- 第一次打开网页时，如果后端里一个角色也没有，会自动新建一张空白角色。
-- **旧数据库无损升级**：已有 `shixi.db` 启动时自动检测并补齐所需表（`official_items` 为物品库新增表），已有角色行、修订、技能与内容不变，不需要删库。第二轮职业技能机制**不新增表**，只是在角色 JSON 读取规范化时补 `skillSettings`、技能 `equipped`、异能者 `skillCategory` 等默认值；原行不改写，下次整卡保存才写回新字段。旧角色中的原有技能仍全部保留，超出新栏位的装配可在网页自行取消。第三轮的 `talentGrowth`、`currentHp`、`currentSp` 同样只扩展角色 JSON、不新增表：读取时旧角色以当时职业/等级为自动成长起点（不追溯补发），当前值默认 `null`（满值跟随上限），下一次整卡保存才写回这些字段。
-- 所有网页编辑自动通过 `PUT /api/v1/characters/:id` 保存，带修订号；后端拒绝盲目覆盖更新的修订。
-- **备份**：页面的「导出」仍会下载完整的角色 `.json`；也可以用 `GET /api/v1/characters?full=1` 取全部。若复制数据库文件做冷备份，请先正常停止后端（避免只复制到 WAL 中未合并的数据）。
-- 导入备份在后端模式会在数据库里**新建**一张角色卡（id 重新生成），不会覆盖已有角色。
-- 浏览器 `localStorage` 仅用于记住上次选中的角色 ID（界面偏好），不保存角色数据。旧版离线单文件模式留在浏览器里的 `localStorage` 存档不会被读取、迁移或删除；若手里有旧版导出的角色 JSON，可在网页中「导入」为新角色。
-- **不会写回任何 `.xlsx` 或腾讯文档**，不会改动工作区里原有的规则书/角色卡。
-
-## 官方目录：技能库与物品库
-
-### 官方技能库：来源、解析与更新
-
-已从腾讯文档《技能列表》（fileId `XlHDSkwFZeOc`，7 个在线子表）导出当前版本，规范化为：
-
-- **91 条有效技能**：武者 10、科技战士 8、契约人 6、魔法师 35、异能者 19、秘器师 13；`白板列表` 表头存在但当前 0 条。
-- 每条含稳定的 `id`、清洗后的名称（去除外层 `【】/〖〗`）、职业与技能类型、特征 `tags`、来源列/行号，以及**按职业专属栏目逐列提取的 `fields`**。技能类型与栏目为：武者 10 条「武技」（特征、描述、需求、被动效果、主动效果、ps）；科技战士 8 条「预存序列」（等级、自身需求、设备需求、效果、ps）；契约人 6 条「契约书」（代偿、约束、描述、ps）；魔法师 35 条「魔法」（特征、施法时间、施法距离、其他条件、释放难度、持续时间、效果、相关法术&备注）；异能者 19 条「灵术」（特征、学习条件、学派、被动效果、主动效果、ps）；秘器师 13 条「魂技」（品质、特征、来源、铸造魂力、消耗、冷却、效果、ps）。`白板列表` 0 条。
-- **不再把「原始文本（复制用）」当成技能详情或效果**：该列保留为 `rawText`（以及目录 `fields["原始文本（复制用）"]`）仅用于溯源/全文检索，可能带重复的名称特征或旧措辞。界面、角色副本与 `effect` 兼容投影只由各职业 schema 的对应栏目生成；契约人的效果写在原表「描述」栏而不是「效果」栏，均按原表处理。`effect` 只是 effect 角色栏目拼成的便捷阅读文本，`notes` 只是 notes 角色栏目；完整技能请读 `fields`。
-- 六个职业的栏目、顺序、标签、角色统一定义在 [`../src/skill-schema.json`](../src/skill-schema.json)；[`src/skill-schema.mjs`](src/skill-schema.mjs) 是后端读取器，前端构建时内联同一份 JSON。解析脚本 `server/scripts/build_official_snapshot.py` 读取并校验这些配置，要求对应子表有全部必需表头列（缺列直接报错、不猜补），忽略最后的编辑说明列和空行，保留文本内换行与各列原文；对「罪恶侦测」「鼓舞」等含首尾换行的名称做了清洗。
-- 当前快照 `contentSha256`：`9d4cdf3ba782fe96137657bf98deb8902944dcfcd05f7f582d6380ff13f8925c`（哈希涵盖技能与职业布局，因此栏目配置变化也会触发目录重灌）。
-
-### 更新快照
-
-1. 由腾讯文档插件重新导出在线《技能列表》`.xlsx`，或使用已更新的本地导出文件。
-2. 重新生成规范快照（运行环境需 Python 3.10+；脚本只用标准库，不依赖 openpyxl）：
-
-```powershell
-cd "时隙卡册\server"
-python scripts\build_official_snapshot.py "导出的技能列表.xlsx" | Out-File -LiteralPath data\official-skills.snapshot.json -Encoding utf8
-```
-
-3. 刷新后端里的目录，二选一：
-   - **重启后端**：启动时检测到 `contentSha256` 变化会自动用快照重灌目录（无需删除数据库，角色不受影响）。
-   - **不重启热同步**：`POST /api/v1/admin/official-skills/sync`，请求体是刚生成的快照 JSON（NODE SDK：`client.syncOfficialSkills(snapshot)`）；冲突/无效快照不会破坏旧目录。也可 `node src/cli.mjs sync-skills data\official-skills.snapshot.json` 直接更新数据库（建议停服时做）。
-
-> 真实在线自动拉取仍需要一个具备腾讯文档授权的同步器：腾讯文档 MCP 的授权属于这一侧，当前后端不持有腾讯文档 OAuth 凭据，因此后端提供的是“快照导入/热同步 API”，并非自己登录腾讯文档。本次已经用腾讯文档连接读取并导出了当前表。以后可以把一个同步器输出接到上述快照/同步接口。
-
-技能目录变化不会自动修改已经加入角色技能表的条目——那是玩家可自由编辑的副本，带 `officialSkillId` 来源标记。
-
-**角色技能也是结构化的**：新加入的官方技能与手动创建的技能保存为 `{ name, professionCode, fields, notes, favorite, equipped, officialSkillId?, skillCategory?, costChoice? }`。`professionCode` 为 `wuzhe / keji / qiyue / mofa / yineng / miqi` 之一，`fields` 只保留该职业的栏目键（每栏独立字符串、补空栏、去首尾空白），`notes` 是玩家自己的个人备注，与 `fields.ps` 等原表栏目分开。手动创建时必须选职业，网页会按该职业技术类型显示对应栏目编辑器；旧版 `{name, effect, tags, notes}` 自由格式技能仍可读取并在网页用旧编辑器显示，不会丢失。SDK 的 `addOfficialSkill` 返回结构、`POST /characters/:id/skills`、整卡 PUT 都使用这一格式；官方目录更新不会改写角色副本。
-
-**第二轮：职业技能栏位、装配与真实代价**：`src/skill-mechanics.mjs` 把 `src/skill-schema.json` 的共享规则进一步落到角色数据：角色带 `skillSettings`（只有魔法基盘底板 `magicBase`、科技终端容量 `terminalSlots`；没有全局代偿／血契支付来源）；技能带 `equipped` 供武者／魔法师／科技战士／异能者通用灵术自行装配并置顶；异能者另有 `skillCategory` 区分原创专属持有与通用生效。武者上限为等级，魔法师为等级＋底板加值（其他0、魔导书/水晶球/权杖+3、沙盘+5），科技战士为终端容量（2级起默认4，可调），异能者专属持有／通用生效分别为 `floor(等级/2)`（专属3级起、通用4级起）。契约人 `代偿` 与秘器师 `铸造魂力` 由 `computeDerived` 真实汇总：扣精神／生命上限（`hp/sp.beforeCost`、`cost`、`costExceeded`、`total=max(0,before-cost)`），属性代偿扣相应属性。**契约人的支付来源只看技能自己的 `代偿` 字段原文**：写 `精神力` 就扣精神上限，写 `生命值` 就扣生命上限；想实现「血契」直接在技能详情把精神力改成生命值（可逐项改、可改回），后端和网页都不设全局开关或 4 级锁。加入官方技能或手写技能前若支付不起返回 409 `insufficient_payment` 并保持原子不写入；手工超限编辑仍可保存但显示警告且上限不为负。可变「最多N点精神力／生命值」用 `costChoice` 填写实际投入。完整字段、解析口径、错误码和示例见 [`API.md`](API.md#技能装配与代价角色卡实际生效的规则)。
-
-**第三轮：升级天赋自动成长、属性增减项与可消耗生命值／精神力**：
-
-- **自动成长规则**在 `src/rules.mjs` 的 `TALENT_GROWTH_RULES` / `reconcileTalentGrowth` / `talentGrowthStatus` / `chooseTalentGrowth`，前端 `src/app.js` 镜像同一套。新角色 `talentGrowth: { cls: '', baseLevel: 1, choices: [] }`：在 1 级不产生成长，之后每升一级按职业规则增加天赋。旧角色缺少该字段时，以首次读取时的职业和等级作为 `baseLevel`，不追溯补发、不删除旧手填项。`normalizeCharacter` 读取与整卡保存时都会幂等重建自动项，因此 API 直接整卡 `PUT` 调高等级也同样自动成长。
-- **八职业每级天赋提升**：武者七项各 +1，另在力量／敏捷／体质自选一项额外 +1；异能者七项各 +1，另在智力／意志／气质自选一项额外 +1；魔法师与科技战士智力 +2、其余各 +1；契约人气质 +2、其余各 +1；秘器师意志 +2、其余各 +1；传承人体质 +2、其余各 +1；超级使用者七项各 +2，另可自选任意一项额外 +1。自动成长项写入 `attributes.<key>.talentItems`，带 `auto:true, autoClass, autoPart:'base'|'choice', autoAttr, autoCount, autoLevelFrom, autoLevelTo`（选择项另带 `autoLevels`），同一属性多级成长聚合一条只读项（例如「升级自动成长 Lv.2–Lv.4（×3）」），不会每级堆很多行，也不会被当成手填项覆盖。
-- **自选待办**：武者、异能者、超级使用者的 `base` 部分升级即计入，选择部分记录在 `talentGrowth.choices: [{ level, attr }]`。尚未选择的等级没有记录，网页进入「属性成长」时由 `talentGrowthStatus` 给出 `pending / nextLevel / options / amount`，显示金色「升级自选天赋」提醒条，按钮即选择、保存后刷新仍提醒直到选完。多级跳升或跨职业会有多次待选。下调等级会撤回对应等级的自动项与该等级的选择；升回会重新计入并重新待选；切换职业会按新职业重算自动部分并清空旧职业选择。手填天赋与属性增减项始终保留。
-- **命名更正**：网页把原「额外属性项」改为「**属性增减项**」，它们可直接正负调整属性总值，只影响属性值、不影响天赋值；API 字段仍叫 `extraItems` / 派生 `extra` 以兼容旧数据，但语义是属性增减而不是额外天赋或只能增加。天赋构成里只读自动项的说明也不再混入「额外提升」等说法。
-- **生命值／精神力为可消耗的当前 / 上限**：角色新增 `currentHp` / `currentSp`，`null` 表示满值跟随上限，非负数记录玩家消耗后的当前值。`computeDerived` 保留 `total` 作为扣除技能代价后的可用上限（兼容旧插件与既有测试），并增加 `max = total` 与 `current = clamp(currentHp/currentSp ?? max, 0, max)`。技能代价（契约书 `代偿`、秘器师 `铸造魂力`）仍只扣在 `beforeCost → total/max` 的**上限**上，绝不从 `currentHp/currentSp` 再扣一次，也不把它们写回；上限下降会把显示的当前值夹到新上限，上限释放后仍保留玩家记录的已消耗量。网页卡片与弹窗显示 `/` 分隔的 `当前/上限`，支持直接输入、`−/＋` 每次消耗/回复 1 点、回满（达到上限时保存为 `null` 跟随上限），并按后端上限实时更新。旧 `derived.hp.total/sp.total` 数值与含义不变，新增字段详见 [`API.md`](API.md)。
-- **前端界面**：属性总览页七项属性下方生命／精神力卡片、概览统计卡均显示 `当前/上限`；点击卡片打开调整弹窗。属性编辑器里的自动成长行只读带「自动」标签，弹窗下方职业说明可展开；属性增减项可正可负且只进入属性总值。金色升级自选提醒条出现在标题与核心属性面板之间（无待选时不占位）。
-- **测试**：新增 `test/growth.test.mjs` 5 项，覆盖八职业每级规则、旧角色不追溯与幂等、SU 全属性 +2 加自选、武者／异能者三选一、多级待选／降级回滚／切职业、属性增减项正负不影响天赋、`current/max` 与代偿／铸造魂力只扣上限、API 整卡 PUT 自动成长与 `currentHp/currentSp` 持久化。
-
-网页端「技能列表」顶部会显示当前职业的对应适配面板（栏位计数、魔法底板切换、终端容量 `−/＋`、契约人代偿按文字实时拆分精神／生命／属性，改文字与技能字段时的拦截与错误 toast）；契约人面板只提示到技能详情直接改 `代偿` 的「精神力↔生命值」，没有任何全局支付按钮。属性成长的生命／精神卡片增加「职业代价」扣减行与超限警告。**长休／长修的次数和时间点不追踪**，网页允许随时调整当前装配并在面板文案提醒按桌在休息时重排；《规则书》中武者的内功唯一／身法互斥等附加限制、以及魔法底板除数量外的其它附赠效果未自动实现，按原表或旗子处理。手工建立的 `契约书`/`魂技` 代价文字若无法识别，不猜测扣减，面板列出警告请人工核对。
-
-### 官方物品库：来源、价格状态与更新
-
-来源：[腾讯文档《物品列表》](https://docs.qq.com/sheet/DVnhPbmd3d29yV0NT)（fileId `VxOngwworWCS`）。解析脚本 `server/scripts/build_official_items_snapshot.py` 同样是纯标准库，直接读 xlsx 的 SpreadsheetML 与 threadedComments：
-
-- 当前 **27 条有效物品**：消耗品 16、装备-防具 5、装备-饰品 2、装备-枪械 2、装备-法器 1、法术标志物 1；`通用模板` 只有表头，0 条。
-- 名称去外层 `【】/〖〗`；保留品质、类型、简介、效果、PS、原表复制文本、所有子表特有字段（防具的装备条件/增益/弱点率；枪械的专精需求/命中/伤害/装弹量/射程等）、来源子表和行号。
-- 当前 `contentSha256`：`39793c7a3ec1863e369422e74a7a221889dc9d5ace4c9f8864963cdf61b66f14`。2026-12-26 文档所有者更新戴森作战服售价后，重新导出生成的快照为 `1200时空币`；导入器里没有任何针对戴森或任何单品的硬编码。之后仅调整了 `current` 的展示文案，物品价格数据未变，指纹随 `pricePolicy` 更新。
-
-**价格的三种状态（这是本目录最重要的数据约束）**
-
-| status | 当前条数 | 导入/界面规则 |
-| --- | ---: | --- |
-| `current` 当前有效售价 | 15 | 14 条消耗品货币价 + 法术标志物「比萨斜塔的两枚铁球」550 时空币。原表标价照录为「售价」：详情价格框只显示一行带原金币图标的大字「售价」与右侧金额，不加额外标签或说明，列表行也不加价格徽标，筛选栏不单列这个状态。 |
-| `legacy_era` 旧时代遗物标价 · 新价格有待商议 | 10 | 当前四个 `装备-*` 子表全部 10 件。界面用琥珀色警示，说明这些是时空币购买力约合 10 元人民币时期（现约合 100 元）的旧时代遗物遗留标价；是否 ×10、新价均待作者旗子商议。旧价数值仍保留供查阅，但标为「不代表现价、不用于自动结算」，**绝不当作当前有效售价**。 |
-| `non_monetary` 非卖品 · 非货币标价 | 2 | 药王金丹、十年丹：售价是 `有期徒刑…（？）/1枚` 的趣味原句，同时标为非卖品不可交易。原文保留、`amount:null`，不解析成钱、不参与金额排序或计算。 |
-
-- **唯一价格来源是售价列**（各子表列位不同，快照已统一到 `price.raw/amount/currency/per`）。「原始文本（复制用）」只是可复制原文，有时漏价格或滞后，不拿来覆盖/猜补售价；所有金额按十进制字符串保留（`0.1/1.1/1.5` 不四舍五入），`/一瓶10枚`、`/1瓶` 等包装计价单位原样保留在 `price.per`。
-- `legacy_era` 的判定来自售价单元格的旧价批注（当前 10 件都是「此为旧价格，新价格有待商议（）。」）；快照保留原批注文本、作者、时间和来源单元格 `D6` 等。以后把新价定下来、清理旧价批注后重新导出生成快照，条目会更新状态/数值；来源原文中可被检索但界面展示以价格框和结构化字段为准。
-- 网页「官方物品库」在导航中，可按关键词、子表或价格状态筛选；筛选栏只保留「全部价格」「旧时代待议」「非卖品」，普通售价不再是可筛选项（API 仍保留 `priceStatus=current` 参数）。详情对 `current` 只显示「售价」与金额，对旧时代/非货币标价保留警示、批注与说明；同时显示原表来源、各字段、简介/效果/PS。可直接**加入背包**或**存入仓库**，加入后是角色自己的可编辑副本（带 `officialItemId`），初始说明包含售价或旧价说明与效果；不会自动扣时空币或改账本。
-- 更新方法同上：重新导出 `.xlsx` 后运行
-
-```powershell
-cd "时隙卡册\server"
-python scripts\build_official_items_snapshot.py "导出的物品列表.xlsx" | Out-File -LiteralPath data\official-items.snapshot.json -Encoding utf8
-```
-
-  重启后端（检测哈希变化自动重灌）或 `POST /api/v1/admin/official-items/sync`（SDK `client.syncOfficialItems(snapshot)`），停服时也可 `node src/cli.mjs sync-items ...`。**更新官方目录不会改写已经加入角色的旧副本**；例如某角色曾按当时快照加入过一件物品，后来官方改价/清批注，角色副本保持加入时内容，可自己编辑。这与技能副本的规则一致。
-
-> 腾讯文档授权仍属于同步器一侧；后端只接收规范快照并提供热同步 API，不直接持有腾讯文档 OAuth，也不主动修改在线文档。
-
-## 与骰娘插件的边界 / 适配层
-
-SDK：`server/sdk/shixi-client.mjs`（零依赖 ESM 客户端）。真实验收中已用它/直接 HTTP 验证完整流程。
-
-| 归属 | 内容 |
-| --- | --- |
-| **本后端负责** | SQLite 角色持久化；角色读写、修订冲突；官方技能目录与搜索；官方物品目录、价格状态与搜索；原子把技能加入角色技能表/把物品加入背包仓库（官方副本幂等）；已算好的属性/生命/精神力等派生数值；静态托管网页；HTTP JSON API |
-| **骰娘一侧负责（后续在骰娘项目写）** | 收 OneBot 11 事件、按 QQ 号/群权限找角色、骰点与检定、把回复发到群/私聊 |
-| **明确不做** | 内置骰子命令、大成功/大失败、战斗判定、QQ 登录、OneBot WebSocket/HTTP 服务端、QQ↔角色身份表 |
-
-骰娘侧插件最小用法：
-
-```js
-import { ShixiClient } from './shixi-client.mjs';
-const client = new ShixiClient({ baseUrl: 'http://127.0.0.1:8787' });
-const derived = await client.getDerived('char_…'); // 读固定数值，骰点由插件自己做
-await client.addOfficialSkill('char_…', 'mofa-c8a46ad472'); // 幂等：重试不会重复添加
-await client.addOfficialItem('char_…', 'consumables-0ab50a7e43', { location: 'backpack' }); // 幂等加入小还丹
-```
-
-详细示例、并发重试约定、以后联调的检查清单见 [`adapters/onebot11/README.md`](adapters/onebot11/README.md)。OneBot 11 的真实连接没有实现也没有测试，这是约定的边界。
-
-## 代码结构
+## 目录结构
 
 ```text
 server/
 ├─ src/
-│  ├─ server.mjs          启动入口、环境变量、优雅退出
-│  ├─ app.mjs             HTTP 路由（/api/v1/*）与静态 index.html 托管
-│  ├─ store.mjs           node:sqlite 数据库、事务、技能/物品目录种子与热同步、角色/技能/物品原子操作
-│  ├─ character-model.mjs 角色规范化、默认值、从官方技能构建分栏角色技能、旧版自由格式兼容、从官方物品构建背包副本
-│  ├─ skill-schema.mjs   读取共享的职业栏目定义（六职业的技能类型、字段与角色）
-│  ├─ skill-schema.json（在 ../src/）另有 mechanics：魔法基盘加值、终端默认容量、提示
-│  ├─ skill-mechanics.mjs 装配上限、技能代价解析（按代偿原文区分精神／生命、铸造魂力）、加入前支付检查
-│  ├─ magic-kit.mjs      魔法师标志物/核心/额外法术/三类效果记录规范化与 activeGrantedSpells（不自动执行自然语言效果）
-│  ├─ rules.mjs           加载基准规则数据、升级天赋自动成长（TALENT_GROWTH_RULES/reconcile）、computeDerived 派生数值（调用共享算式模块）
-│  ├─ errors.mjs          统一 HTTP 错误
-│  └─ cli.mjs             维护 CLI（sync-skills / sync-items / info）
-├─ sdk/
-│  └─ shixi-client.mjs    零依赖适配客户端
-├─ adapters/
-│  └─ onebot11/README.md  OneBot 11 插件对接契约与示例
-├─ scripts/
-│  ├─ build_official_snapshot.py
-│  └─ build_official_items_snapshot.py
-├─ data/
-│  ├─ official-skills.snapshot.json
-│  └─ official-items.snapshot.json
-├─ test/
-│  ├─ api.test.mjs        技能 API 与通用接口测试（内存 SQLite）
-│  ├─ items.test.mjs      物品目录、价格状态/批注、加入背包/热同步与 SDK 测试（内存 SQLite）
-│  ├─ skills.test.mjs     六职业栏目/快照、结构化技能规范化与 API 往返测试
-│  ├─ mechanics.test.mjs  技能栏位公式、按代偿文字的真实扣减、可变投入、超限/支付失败原子性
-│  ├─ growth.test.mjs     升级自动成长、自选待办与回滚、属性增减项、当前/上限与代价、整卡 PUT 持久化
-│  ├─ magic.test.mjs      魔法师生活质量：标志物数据与统一检索、可手填法术位加值、可消耗智力、35条法术原文＋标志物原文解析、三类效果应用检索、短休
-│  ├─ formula.test.mjs    共用算式模块：实时/定值混合、全引用表、依赖循环、当前值一次性运算、资源改名失效兜底与 API 往返
-│  ├─ skill-tools.test.mjs 六职业原文解析、职业识别、数值提及/算式/加成识别、玩家修改规范化
-│  ├─ skill-bonus.test.mjs 技能属性加成自动应用、候选开启、手动条目、循环诊断、/derived 往返
-│  ├─ frontend.test.mjs   前端仅后端模式的静态回归（无离线存档、localStorage 仅 UI 偏好、构建产物同步、算式界面标记）
-│  └─ sdk.test.mjs        SDK 对真实 HTTP 服务的技能测试
-├─ API.md
-├─ package.json
-└─ README.md
+│  ├─ server.mjs            HTTP 服务入口与静态托管
+│  ├─ app.mjs               REST API 路由、CSP 响应头与错误处理
+│  ├─ store.mjs             SQLite 建表、乐观锁与官方目录/图片仓储
+│  ├─ character-model.mjs   角色数据规范化模型
+│  ├─ rules.mjs             升级成长、里程碑、告别平凡、明劲/修行与派生计算
+│  ├─ skill-schema.mjs      六职业技能栏目定义加载
+│  ├─ skill-mechanics.mjs   职业装配上限、技能代价解析与结算
+│  ├─ magic-kit.mjs         法术基盘与标志物工具
+│  ├─ errors.mjs            统一 API 错误类型
+│  └─ cli.mjs               轻量命令行工具
+├─ sdk/shixi-client.mjs     Node HTTP SDK 客户端
+├─ data/                    内置官方技能/物品初始快照（shixi.db 已在 .gitignore 忽略）
+└─ test/                    全量自动化测试套件
 ```
 
-## 测试
+---
 
-```powershell
-cd "时隙卡册\server"
-node --test test/api.test.mjs test/sdk.test.mjs test/items.test.mjs test/skills.test.mjs test/mechanics.test.mjs test/growth.test.mjs test/magic.test.mjs test/formula.test.mjs test/skill-tools.test.mjs test/skill-bonus.test.mjs test/frontend.test.mjs test/copy.test.mjs
+## 运行测试
+
+```bash
+cd server
+npm test
 ```
 
-- API 测试用 `:memory:` SQLite，不会在仓库留下数据库/测试角色。
-- 覆盖：健康检查与种子目录（技能 91/物品 27 条计数、筛选、搜索）；角色 CRUD、修订冲突、复制、派生公式；手写技能追加/删除；官方技能原子加入/幂等/404/400；**六职业技能类型名为 武技/预存序列/契约书/魔法/灵术/魂技，逐职业快照列与角色文案，确认不再拿 rawText 充当效果；六职业官方技能按栏目存储、各列值等于快照、字段绑定与规范化只保留该职业栏目、未知列丢弃；手写结构化技能、旧版自由格式兼容、整卡 PUT 只改指定栏目且不污染官方目录**；**官方物品价格分类（当前有效售价 15 / 旧时代待议 10 / 非货币 2；`current` 展示文案只有「售价」、无额外标签或说明）、小数与包装单位、旧价批注提取、戴森无特判按售价列、非货币原文不倒推金额；加入背包/仓库与整卡 PUT 后保留 officialItemId、幂等与失败不污染；物品目录热同步哈希/令牌/非法快照保护**；静态托管、错误格式、内容类型；SDK 全流程。共 17 项上一轮自动测试继续通过。
-- `mechanics.test.mjs` 5 项：按代偿原文解析（固定／可变的精神力与生命值、属性、铸造魂力复合格式、未知文字不误扣）；职业栏位公式与有效等级（武者、魔法基盘、科技终端、异能者专属/通用）；武者／魔法师／科技战士的自动装配与上限 API、异能者原创持有上限 409 `skill_limit_exceeded`；契约人按文字直接扣精神或生命上限（手改「精神力→生命值」即切血契，3级也照扣不做锁；支持复合属性与可变实际投入，旧 `contractPayment` 字段被丢弃）、支付不足 409 `insufficient_payment` 且不落库不加修订；秘器师铸造魂力含「饮血」生命成分、支付不足原子拦截。
-- `growth.test.mjs` 5 项：八职业每级自动成长量对照基准规则；旧角色不追溯、手填项保留、自动项聚合只读且重复规范化幂等；自选升级（超级使用者全属性 +2 并自选 +1，武者／异能者三选一，多级待选、降级撤回、重新升级重新待选、切职业清空旧选择）；属性增减项正负都只改属性总值；生命／精神力的 `max/current` 与代价（契约书精神／生命切换、超额、秘器师铸造魂力只扣上限，卸下技能释放上限但不抹掉玩家当前值记录）；整卡 API PUT 自动成长及 `currentHp/currentSp` 持久化。
-- `magic.test.mjs` 8 项：标志物/核心/底板附赠额外法术的数据规范化与幂等、非法加值回退；旧底板预设兼容、手填 `magicBonus` 不随切换底板变化、普通标志物 5/7 容量边界；可消耗智力的当前/上限/已消耗、休息口径与「精神力上限仍按智力上限」；额外法术默认置顶/可单独取消、不占普通法术位、卸下标志物后投影不生效；API 整卡往返与派生；官方 35 条魔法原文全部可识别及个人记录变体；**标志物原文解析（标准编号＋跨行续写＋尾部感想过滤、个人无编号「放置后……」、无标题缺名、多标志物候选、效果类型全部留空等待玩家选择）**；三类效果：旧 tag/spell 迁移 feature、特征与法术名统一检索、别名括号匹配、grant 不参与特征匹配、casting 不按目标匹配、短休取整。
-- `formula.test.mjs` 7 项：共用 `src/formula-tools.js` 的解析/优先级/全角/小数/反斜杠；每引用独立的实时/定值混合（`实时敏捷*2 + 敏捷 + 等级*2`）、按当前值重算与等级始终实时；七项属性/天赋/当前与上限/特殊/自定义/资源当前显示名/生效技能数全引用表；上限实时来源、资源改名后实时引用沿用最后有效值且定值不受影响、重名歧义；直接/间接循环和当前值反馈循环、语法/除数错误不执行；当前生命/精神力一次性算式的前导运算符、`当前`、引用、夹取和到上限记回满值；API 整卡保存/读取往返与 `/derived` 实时结果一致。此前为 47 项。
-- `skill-tools.test.mjs` 11 项：六职业原文解析（官方 91 条逐条核对、个人变体、别名标签、未知职业/空原文、第二条技能只解析第一条并提示）与职业识别；数值提及、算式换算（`意志属性*5`、`意志+气质之和`、`气质值的十分之一`、`每10点智力可以增加10分钟` 等）；属性加成只把「被动效果」中针对自身且无条件的句子默认生效，其余候选附原因；覆盖/手动条目/总开关/失效修改与规范化幂等；识别效果文本改写与删除/恢复。`skill-bonus.test.mjs` 5 项：自动加成写入七项属性、护甲等特殊属性、生命/精神上限并随装配/本职/开关/算式变化；候选开启与手动条目；循环和无效算式按 0 计并报告；无加成角色与旧版一致；API 保存与 `/derived.skillBonuses` 往返。`copy.test.mjs` 确认增补文案（`界面文案-增补.md`）独立存放且不覆盖主文件。**当前共 69 项自动测试通过。** 另用无头 Chrome 在隔离临时数据库上验收浏览器流程：前轮 23 项，本轮修复后 40 项（`?` 提示浮层在技能页/属性页/弹窗/390px 下完整显示且可关闭；自动识别算式与加成的效果文本改写、删除、刷新持久化与恢复自动；删除加成后敏捷 15→10、恢复后回到 15；无未捕获异常或 console 异常）。
-- `frontend.test.mjs` 5 项：确认前端源码与 `index.html` 构建产物已不再包含 `RUNTIME.mode` / `loadStore` / 离线存档键 / 本机保存文案等离线模式残留；`localStorage` 的读写仅剩「上次选中的角色 ID」这一界面偏好；非 http(s) 协议只显示仅后端模式提示；并检查本轮新界面文案与构建产物同步；确认共用算式模块已嵌入、界面标记同步且没有 `eval`/`new Function` 动态执行。
-- 实际落盘/升级另行验证：在已有真实角色表的数据库副本上启动新版，只会按快照哈希重灌官方目录（不重建角色表，不改角色技能、不写真实库）；读取旧角色时新字段补默认、已有 1 条空白魂技保留。前端另在后端模式下用无头 Chrome 做端到端验收；最近一轮移除全局代偿来源后，专项回归 24 项覆盖 3 级直接改「代偿」文字、精神↔生命双向恢复、属性页职业代价、生命不足立即 toast/持续警告及可变代偿生命版实际投入；此前全职业批量 UI 断言（57 项）覆盖武者／魔法／科技／异能者与秘器师路径，未写真实数据库或真实浏览器存档。
-- **本轮魔法师改版验收**：使用隔离临时数据目录（不改正式 `server/data/shixi.db`）与无头 Chrome，共 16 组浏览器流程断言（10 组主流程＋5 组补充＋1 组多候选解析）全部通过：职业核心内唯一基盘面板位于工作台之后；标准标志物原文解析出名称/品质/简介与 3 条无编号效果，未选类型时确认被拦截；为三条效果分别选择给魔法、加强特定特征（填「圣诞、亿万心愿的平安夜」）、影响施法后落库；官方多选链接 3 个法术到标志物后与普通法术同列，已置顶额外法术与已装配普通法术共同置顶、未装配普通法术在下；粘贴技能原文加入自填额外法术，可按名称/效果/官方法术/普通法术笔记统一搜索，结果总数包含额外法术；额外法术单独置顶/取消置顶不改变普通「已装配 2 / 7」计数；卸下标志物后 4 条额外法术仍可搜索可编辑但标未装载不可用，给魔法的效果仍展示并说明卸下后不可用，特征与施法效果不再提醒；重新装载恢复，普通火球术＋「圣诞」特征即时命中同一加强效果、移回后不命中；加强效果的名称命中带别名自定义法术；给魔法效果只显示在原文点名、由同一标志物给予的法术上，不乱贴到未被点名的自定义额外法术。补充验证额外法术收藏/取消收藏落库及收藏筛选、手动新增并删除一条加强特征效果、底板附赠法术从职业核心加入统一列表且不占位、个人无编号旧卡「放置后……」两条效果拆分为 grant/casting、无标题提示拦截补名、两候选切换各自载入并只保存所选候选。响应式：1440×1050、1366×768、1024×768、768×1024、390×844 五档×九路由共 45 次检查 `scrollWidth==clientWidth`、无横向页面溢出、无 console 异常。原规则书、旧 xlsx 与真实数据库未被测试修改。
-- 注意：本自动化运行环境限制了测试子进程对工作区文件的直接写入，所以自动化测试使用 `:memory:` 数据库；正式运行默认落盘到 `server/data/shixi.db`。数据库表结构、事务、WAL 路径均使用 Node 内置 SQLite 标准 API。
+所有测试均在隔离临时目录中运行，不会触碰 `server/data/shixi.db`。
