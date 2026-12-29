@@ -1020,6 +1020,8 @@
         cls: typeof parsed.cls === 'string' ? parsed.cls : '',
         baseLevel: Number.isFinite(baseRaw) && baseRaw >= 1 ? Math.floor(baseRaw) : 1,
         applied: [],
+        originDone: typeof parsed.originDone === 'boolean' ? parsed.originDone : null,
+        originName: typeof parsed.originName === 'string' ? parsed.originName : '',
       };
       const seen = new Set();
       for (const entry of (Array.isArray(parsed.applied) ? parsed.applied : [])) {
@@ -1073,6 +1075,8 @@
       baseLevel: Number.isFinite(baseRaw) && baseRaw >= 1 ? Math.floor(baseRaw) : 1,
       applied,
     };
+    if (typeof state.originDone === 'boolean') out.originDone = state.originDone;
+    if (typeof state.originName === 'string' && state.originName.trim()) out.originName = state.originName.trim();
     if (state.draft && typeof state.draft === 'object' && !Array.isArray(state.draft)) {
       const draftLevel = Math.floor(Number(state.draft.level) || 0);
       if (draftLevel >= 1) {
@@ -1091,21 +1095,46 @@
     return c;
   }
 
-  /** 初始化/校正学识增长记账：不追溯旧角色、改职业重置、降级清理超过当前等级的记录。 */
+  /** 初始化/校正学识增长记账：不追溯旧角色、改职业重置、降级清理；旧卡默认不弹出建卡初始知识选择。 */
   function reconcileKnowledgeGrowth(c) {
     if (!c || typeof c !== 'object') return c;
     const clsName = c.profile && typeof c.profile.cls === 'string' ? c.profile.cls : '';
+    const originName = c.profile && typeof c.profile.origin === 'string' ? c.profile.origin.trim() : '';
     const currentLevel = Math.max(1, growthLevelOf(c.profile && c.profile.level));
+    const hasExistingKnowledge = Array.isArray(c.knowledge) && c.knowledge.some(item => item && String(item.name || '').trim());
+    const inferOriginDone = hasExistingKnowledge || currentLevel > 1;
     let state = readKnowledgeGrowth(c);
     if (!state) {
       const inherited = Boolean(c.talentGrowth && c.talentGrowth.cls === clsName);
-      state = { cls: clsName, baseLevel: inherited ? currentLevel : 1, applied: [] };
+      state = {
+        cls: clsName,
+        baseLevel: inherited ? currentLevel : 1,
+        applied: [],
+        originDone: inferOriginDone,
+        originName: inferOriginDone ? originName : '',
+      };
       writeKnowledgeGrowth(c, state);
       return c;
     }
     let changed = false;
+    if (typeof state.originDone !== 'boolean') {
+      state.originDone = inferOriginDone;
+      if (state.originDone && originName && !state.originName) state.originName = originName;
+      changed = true;
+    } else if (state.originDone === true && originName && state.originName && state.originName !== originName && currentLevel <= 1 && !hasExistingKnowledge) {
+      state.originDone = false;
+      state.originName = '';
+      changed = true;
+    }
     if (state.cls !== clsName) {
-      state = { cls: clsName, baseLevel: currentLevel, applied: [], draft: null };
+      state = {
+        cls: clsName,
+        baseLevel: currentLevel,
+        applied: [],
+        draft: null,
+        originDone: state.originDone,
+        originName: state.originName || '',
+      };
       changed = true;
     } else {
       const baseLevel = Math.max(1, Math.floor(Number(state.baseLevel) || 1));
@@ -1123,6 +1152,18 @@
     }
     if (changed) writeKnowledgeGrowth(c, state);
     return c;
+  }
+
+  /** 是否处于建卡阶段的故乡初始知识可点选状态（旧卡或已确认完成时返回 false）。 */
+  function isOriginKnowledgePickerActive(c) {
+    if (!c || typeof c !== 'object') return false;
+    const originName = c.profile && typeof c.profile.origin === 'string' ? c.profile.origin.trim() : '';
+    if (!originName || !ORIGIN_BY_NAME[originName]) return false;
+    const state = readKnowledgeGrowth(c);
+    if (state && typeof state.originDone === 'boolean') return !state.originDone;
+    const currentLevel = Math.max(1, growthLevelOf(c.profile && c.profile.level));
+    const hasExistingKnowledge = Array.isArray(c.knowledge) && c.knowledge.some(item => item && String(item.name || '').trim());
+    return !hasExistingKnowledge && currentLevel <= 1;
   }
 
   /** 当前最早未处理的学识增长等级；没有待选时返回 null。 */
@@ -4128,11 +4169,18 @@
   }
 
   function renderOriginKnowledgeCard(originMeta) {
-    const rule = parseOriginKnowledgeGuide(originMeta);
     const head = `<div class="ref-note-head">${icon('flag')}故乡初始知识${originMeta ? ' · ' + esc(originMeta.name) : ''}</div>`;
     if (!originMeta) {
       return `<div class="ref-note">${head}<p>${esc(copyLine('A-23', 0))}</p></div>`;
     }
+    const pickerActive = isOriginKnowledgePickerActive(current);
+    if (!pickerActive) {
+      return `<div class="ref-note origin-knowledge-ref is-readonly">
+        <div class="ref-note-head-row">${head}<button type="button" class="btn-link kg-reopen-btn" data-action="reopen-origin-knowledge-picker">重新展开点选</button></div>
+        <p>${esc(originMeta.guide || copyLine('A-23', 0))}</p>
+      </div>`;
+    }
+    const rule = parseOriginKnowledgeGuide(originMeta);
     const mode = rule.levelModes.includes(ui.originKnowledgeMode) ? ui.originKnowledgeMode : rule.defaultMode;
     const defaults = Array.isArray(rule.defaults) ? rule.defaults : [];
     const choices = Array.isArray(rule.choices) ? rule.choices : [];
@@ -4163,7 +4211,8 @@
     const fallbackNote = !defaults.length && !choices.length && !rule.allowCustom
       ? `<p>${esc(originMeta.guide || copyLine('A-23', 0))}</p>`
       : '';
-    return `<div class="ref-note origin-knowledge-ref">${head}${guideDetails}${defaultsBlock}${choicesBlock}${fallbackNote}</div>`;
+    const doneFooter = `<div class="kg-origin-foot"><span>建卡阶段快捷点选 · 选完后可收起为纯参考</span><button type="button" class="btn btn-primary btn-sm" data-action="dismiss-origin-knowledge-picker">${icon('check')}完成初始知识选择</button></div>`;
+    return `<div class="ref-note origin-knowledge-ref is-picking">${head}${guideDetails}${defaultsBlock}${choicesBlock}${fallbackNote}${doneFooter}</div>`;
   }
 
   function renderKnowledgeLevel(value) { return esc(knowledgeLevelText(value)); }
@@ -4204,24 +4253,10 @@
     const knowledgeCount = d.counts.knowledge;
     const knowledgeGrowthReminder = renderKnowledgeGrowthReminder();
     const originKnowledgeCard = renderOriginKnowledgeCard(originMeta);
-    const classKnowledgeView = cls
-      ? ((cls.name === '超级使用者' && CLASS_BY_NAME[ui.classKnowledgePick]) ? CLASS_BY_NAME[ui.classKnowledgePick] : cls)
-      : null;
-    const classKnowledgeViewRule = classKnowledgeView ? (CLASS_KNOWLEDGE_GROWTH_RULES[classKnowledgeView.name] || null) : null;
-    const classKnowledgeViewProfGain = classKnowledgeViewRule ? (Number(classKnowledgeViewRule.profGain) || 0) : 0;
-    const classKnowledgeButtons = classKnowledgeView && Array.isArray(classKnowledgeView.knowledge)
-      ? classKnowledgeView.knowledge.map(name => {
-        const owned = findKnowledgeEntry(c, name);
-        if (owned) {
-          const lvRaw = parseKnowledgeLevelNum(owned.level);
-          const lv = lvRaw === null ? 1 : lvRaw;
-          return `<button type="button" class="knowledge-pick-chip is-class-pick is-owned" data-action="pick-class-knowledge" data-class="${esc(classKnowledgeView.name)}" data-name="${esc(name)}" title="为「${esc(name)}」增加 ${fmt(classKnowledgeViewProfGain)} 点熟练度">${esc(name)} · ${esc(formatKnowledgeLevel(lv))} (${fmt(owned.proficiency)}) +${fmt(classKnowledgeViewProfGain)}</button>`;
-        }
-        return `<button type="button" class="knowledge-pick-chip is-class-pick" data-action="pick-class-knowledge" data-class="${esc(classKnowledgeView.name)}" data-name="${esc(name)}" title="习得「${esc(name)}」Lv.1">+ ${esc(name)} (Lv.1)</button>`;
-      }).join('')
-      : '';
-    const classKnowledgeSwitch = cls && cls.name === '超级使用者'
-      ? `<div class="knowledge-class-switch" role="group" aria-label="切换查看战职专业知识"><span class="knowledge-class-switch-label">查看战职</span>${REF.classes.map(item => `<button type="button" class="knowledge-class-pill ${classKnowledgeView && item.name === classKnowledgeView.name ? 'is-active' : ''}" data-action="switch-class-knowledge-view" data-class="${esc(item.name)}" aria-pressed="${Boolean(classKnowledgeView && item.name === classKnowledgeView.name)}">${esc(item.name)}</button>`).join('')}</div>`
+    const classKnowledgeHint = cls
+      ? (knowledgeGrowthReminder
+        ? '<p class="kg-ref-status is-pending">当前有待选择的升级学识增长，请在上方提醒卡片中点选。</p>'
+        : `<p class="kg-ref-status">与天赋提升一致：角色每升 1 级自动弹出待选卡片（当前 Lv.${Math.max(1, growthLevelOf(c.profile && c.profile.level))}，满 100 熟练度自动升 1 级）。</p>`)
       : '';
     const knowledgeRows = c.knowledge.map((item, index) => `<tr>
       <td><input class="input" type="text" data-bind="knowledge.${index}.name" value="${esc(item.name)}" placeholder="${esc(copyLine('A-21', 0))}" aria-label="知识${index + 1}名称"></td>
@@ -4282,7 +4317,7 @@
             <div>${knowledgeBody}</div>
             <aside class="knowledge-reference" aria-label="知识与天赋规则参考">
               ${originKnowledgeCard}
-              <div class="ref-note class-growth-ref"><div class="ref-note-head">${icon('traits')}职业学识增长${cls ? ' · ' + esc(cls.name) : ''}</div><p>${cls ? esc(cls.knowledgeGuide) : esc(copyLine('A-23', 1))}</p>${classKnowledgeSwitch}${classKnowledgeButtons ? `<div class="knowledge-pick-grid is-class-grid">${classKnowledgeButtons}</div>` : ''}</div>
+              <div class="ref-note class-growth-ref"><div class="ref-note-head">${icon('traits')}职业学识增长${cls ? ' · ' + esc(cls.name) : ''}</div><p>${cls ? esc(cls.knowledgeGuide) : esc(copyLine('A-23', 1))}</p>${classKnowledgeHint}${cls && Array.isArray(cls.knowledge) && cls.knowledge.length ? `<div class="chips-row" style="margin-top:8px">${cls.knowledge.map(k => `<span class="chip">${esc(k)}</span>`).join('')}</div>` : ''}</div>
             </aside>
           </div>
         </section>
@@ -8562,7 +8597,7 @@
 
   function afterFieldChanged(target, bind) {
     if (bind === 'profile.cls') { ui.boostSelectedAttrs = []; ui.classKnowledgePick = ''; }
-    if (bind === 'profile.origin') ui.originKnowledgeMode = '';
+    if (bind === 'profile.origin') { ui.originKnowledgeMode = ''; reconcileKnowledgeGrowth(current); }
     if (bind === 'profile.level' || bind === 'profile.cls') {
       reconcileTalentGrowth(current);
       reconcileKnowledgeGrowth(current);
@@ -8898,7 +8933,7 @@
         reconcileTalentGrowth(current);
         reconcileKnowledgeGrowth(current);
       }
-      if (bind === 'profile.origin') ui.originKnowledgeMode = '';
+      if (bind === 'profile.origin') { ui.originKnowledgeMode = ''; reconcileKnowledgeGrowth(current); }
       markChanged();
       renderRoute({ keepScroll: true, focusBind: bind });
       return;
@@ -10427,31 +10462,23 @@
       requestAnimationFrame(() => { const next = $('#originCustomKnowledgeInput'); if (next) next.focus(); });
       return;
     }
-    if (action === 'pick-class-knowledge') {
-      const name = String(element.dataset.name || '').trim();
-      const clsName = current.profile && current.profile.cls;
-      let viewClsName = String(element.dataset.class || '');
-      if (!CLASS_BY_NAME[viewClsName]) {
-        viewClsName = clsName === '超级使用者'
-          ? (CLASS_BY_NAME[ui.classKnowledgePick] ? ui.classKnowledgePick : '超级使用者')
-          : String(clsName || '');
-      }
-      const viewCls = CLASS_BY_NAME[viewClsName];
-      if (!name || !viewCls || !Array.isArray(viewCls.knowledge) || !viewCls.knowledge.includes(name)) return;
-      const growthRule = CLASS_KNOWLEDGE_GROWTH_RULES[viewClsName];
-      if (!growthRule) return;
-      const profGain = Number(growthRule.profGain) || 0;
-      const result = addKnowledgeProficiency(current, name, profGain);
+    if (action === 'dismiss-origin-knowledge-picker') {
+      reconcileKnowledgeGrowth(current);
+      const state = readKnowledgeGrowth(current) || { cls: String(current.profile && current.profile.cls || ''), baseLevel: Math.max(1, growthLevelOf(current.profile && current.profile.level)), applied: [] };
+      state.originDone = true;
+      state.originName = String(current.profile && current.profile.origin || '').trim();
+      writeKnowledgeGrowth(current, state);
       markChanged();
       renderRoute({ keepScroll: true });
-      toast(knowledgeProficiencyToast(name, result, profGain), 'success', 3200);
+      toast('已收起建卡初始知识选择，后续仍可从参考栏重新展开。', 'success', 2600);
       return;
     }
-    if (action === 'switch-class-knowledge-view') {
-      if (!current.profile || current.profile.cls !== '超级使用者') return;
-      const clsName = String(element.dataset.class || '');
-      if (!CLASS_BY_NAME[clsName]) return;
-      ui.classKnowledgePick = clsName;
+    if (action === 'reopen-origin-knowledge-picker') {
+      reconcileKnowledgeGrowth(current);
+      const state = readKnowledgeGrowth(current) || { cls: String(current.profile && current.profile.cls || ''), baseLevel: Math.max(1, growthLevelOf(current.profile && current.profile.level)), applied: [] };
+      state.originDone = false;
+      writeKnowledgeGrowth(current, state);
+      markChanged();
       renderRoute({ keepScroll: true });
       return;
     }

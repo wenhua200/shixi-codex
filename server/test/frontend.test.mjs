@@ -754,19 +754,21 @@ test('属性成长知识系统：故乡初始知识可点击加入与职业学�
     'writeKnowledgeGrowth',
     'reconcileKnowledgeGrowth',
     'pendingKnowledgeGrowth',
+    'isOriginKnowledgePickerActive',
     'renderKnowledgeGrowthReminder',
     '__knowledgeGrowth',
     'apply-origin-default-knowledge',
     'pick-origin-knowledge',
     'add-origin-custom-knowledge',
     'set-origin-knowledge-mode',
-    'pick-class-knowledge',
-    'switch-class-knowledge-view',
+    'dismiss-origin-knowledge-picker',
+    'reopen-origin-knowledge-picker',
     'choose-knowledge-growth',
     'skip-knowledge-growth',
   ]) {
     assert.ok(appSource.includes(marker), 'src/app.js 缺少知识系统标记：' + marker);
   }
+  assert.equal(appSource.includes('pick-class-knowledge'), false, '右侧职业学识参考栏不应常驻白嫖点击按钮，应仅在升级待选时点选');
   for (const marker of [
     '.knowledge-pick-grid',
     '.knowledge-pick-chip',
