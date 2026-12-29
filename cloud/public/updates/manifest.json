@@ -1,19 +1,19 @@
 {
   "schemaVersion": 1,
   "hotfix": {
-    "version": "0.4.1+7",
+    "version": "0.4.1+8",
     "coreVersion": "0.4.1",
     "minCoreVersion": "0.4.1",
-    "sha256": "881279f5cc9f7fd1c0cd45e84ccd2cc87a72127737b58608bba0160f3c6613c0",
-    "sizeBytes": 1865306,
+    "sha256": "0d1d2545aebb648ef8f52587394f443fb4535e0d255ac0e8c36375185fb68976",
+    "sizeBytes": 1876062,
     "url": "https://not-don-quixote.kdns.fr/updates/index.html",
-    "notes": "收紧知识交互触发时机：故乡初始知识仅在建卡阶段展开点选（旧卡默认纯参考，支持手动展开与完成收起），职业学识增长仅在每升 1 级触发待选卡片时点选",
-    "publishedAt": "2026-12-29T08:51:50.255Z"
+    "notes": "第三批 UI/UX 优化：统一全站语义色板与圆角规范，为创意工坊、角色一览、跑团小队、只读角色卡与官方库统一接入暖纸张加载骨架、断网状态感知与离线安心重试面板",
+    "publishedAt": "2026-12-29T09:02:16.734Z"
   },
   "installer": {
     "version": "0.4.1",
     "notes": "内置前端热更新与大版本更新提醒底座，修复魔法原文特征解析",
     "releaseUrl": "https://github.com/wenhua200/shixi-codex/releases/latest",
-    "publishedAt": "2026-12-29T08:51:50.255Z"
+    "publishedAt": "2026-12-29T09:02:16.734Z"
   }
 }

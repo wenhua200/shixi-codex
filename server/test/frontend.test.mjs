@@ -785,3 +785,144 @@ test('属性成长知识系统：故乡初始知识可点击加入与职业学�
   assert.equal(usages.length, 2, '知识系统不得改变 localStorage 用法与调用次数');
   for (const usage of usages) assert.match(usage, /SERVER_ACTIVE_KEY/, 'localStorage 仍只用于记住上次选中的角色 ID');
 });
+
+test('第三批 UI/UX 优化：语义变量、云端离线提示与骨架样式齐全', () => {
+  for (const marker of [
+    '--ok:', '--ok-soft:', '--ok-border:', '--warn:', '--warn-soft:', '--warn-border:',
+    '--danger:', '--danger-deep:', '--danger-soft:', '--danger-border:',
+    '--info:', '--info-soft:', '--info-border:', '--radius-xs:', '--radius-pill:',
+    '--skeleton-base:', '--skeleton-shine:',
+    '.cloud-offline-banner', '.cloud-state-panel', '.cloud-state-hint',
+    '.cloud-state-panel.is-offline', '.cloud-state-panel.is-error', '.cloud-state-panel.is-empty',
+    '.cloud-skeleton-grid', '.cloud-skeleton-card', '.cloud-skeleton-head',
+    '.cloud-skeleton-avatar', '.cloud-skeleton-line', '.cloud-skeleton-line.w-sm',
+    '.cloud-skeleton-line.w-md', '.cloud-skeleton-line.w-lg',
+    '.cloud-skeleton-grid.is-detail', '.cloud-skeleton-grid.is-catalog',
+    '@keyframes cloudShimmer', 'prefers-reduced-motion',
+  ]) {
+    assert.ok(styles.includes(marker), 'src/styles.css 缺少第三批 UI/UX 样式标记：' + marker);
+  }
+  for (const pattern of [
+    /\.cloud-error\s*\{[^}]*var\(--danger\)/,
+    /\.cloud-note\s*\{[^}]*var\(--info-soft\)/,
+    /\.cloud-empty\s*\{[^}]*var\(--warn-soft\)/,
+    /\.toast\.error\s*\{[^}]*var\(--danger-deep\)/,
+    /\.update-banner\s*\{[^}]*var\(--warn-soft\)/,
+    /\.readonly-notice\s*\{[^}]*var\(--info-soft\)/,
+    /\.kg-ref-status\.is-pending\s*\{[^}]*var\(--warn\)/,
+    /\.cloud-offline-banner\s*\{[^}]*var\(--warn-soft\)/,
+    /\.cloud-skeleton-avatar[^{]*\{[^}]*animation:\s*cloudShimmer/,
+    /@media \(prefers-reduced-motion: reduce\)\s*\{\s*\.cloud-skeleton-avatar/,
+  ]) {
+    assert.match(styles, pattern, 'src/styles.css 语义色/动画规则未按要求收敛：' + pattern);
+  }
+});
+
+test('第三批 UI/UX 优化：网络感知、云端骨架与离线降级统一接入，且 localStorage 用法不变', () => {
+  const sliceBetween = (startMarker, endMarker) => {
+    const start = appSource.indexOf(startMarker);
+    const end = appSource.indexOf(endMarker, start + startMarker.length);
+    assert.ok(start > 0 && end > start, '应能定位源码区间：' + startMarker);
+    return appSource.slice(start, end);
+  };
+  const checkSlice = (label, source, markers) => {
+    for (const marker of markers) assert.ok(source.includes(marker), label + ' 缺少接入标记：' + marker);
+  };
+
+  for (const marker of [
+    "networkOnline: typeof navigator === 'undefined' ? true : navigator.onLine !== false",
+    'function isOfflineNow()',
+    'function isNetworkLikeError(message)',
+    "function renderCloudOfflineBanner(retryAction, retryLabel = '重新连接')",
+    "function renderCloudSkeleton(variant = 'cards', count = 6)",
+    "function renderCloudStatePanel({ variant = 'error', iconName = 'info', title, message, retryAction = '', retryLabel = '重试', extraHtml = '', offlineHint = false })",
+    'aria-busy="true" aria-label="正在加载云端内容"',
+    '当前处于离线状态，本地角色卡与已缓存官方库仍可离线正常使用；恢复联网后点击刷新即可同步云端。',
+    '离线或弱网下，你的本地角色卡与离线官方库仍可照常使用；网络恢复后点击下方按钮即可重试。',
+  ]) {
+    assert.ok(appSource.includes(marker), 'src/app.js 缺少云端加载/离线辅助标记：' + marker);
+  }
+  assert.match(appSource, /const friendlyOffline = variant === 'error' && \(isOfflineNow\(\) \|\| isNetworkLikeError\(message\) \|\| offlineHint\);/);
+  const helperSource = sliceBetween('function isOfflineNow()', 'function toast(');
+  for (const token of ['无法连接', '网络', '超时', '离线', 'Failed to fetch', 'NetworkError', 'ECONN', '502', '503', '504']) {
+    assert.ok(helperSource.includes(token), 'isNetworkLikeError 应识别弱网/断网提示：' + token);
+  }
+
+  checkSlice('创意工坊', sliceBetween('function renderWorkshop()', 'function renderWorkshopCard('), [
+    "renderCloudOfflineBanner('workshop-reload', '重新连接')",
+    "renderCloudSkeleton('cards', 6)",
+    'renderCloudStatePanel({',
+    "retryAction: 'workshop-reload'",
+    'UI-WS-ERROR',
+    'UI-WS-RELOAD',
+  ]);
+  checkSlice('角色一览', sliceBetween('function renderRosterSharesPane()', 'function renderPartyCard('), [
+    "renderCloudOfflineBanner('roster-reload', '重新连接')",
+    "renderCloudSkeleton('cards', 6)",
+    'renderCloudStatePanel({',
+    "retryAction: 'roster-reload'",
+    'UI-ROSTER-ERROR',
+    'UI-ROSTER-RELOAD',
+  ]);
+  checkSlice('小队列表', sliceBetween('function renderPartyListPane()', 'function renderPartyDetailPane('), [
+    "renderCloudOfflineBanner('party-reload', '重新连接')",
+    "renderCloudSkeleton('cards', 4)",
+    'renderCloudStatePanel({',
+    "retryAction: 'party-reload'",
+    'UI-PARTY-ERROR',
+    'UI-PARTY-RELOAD',
+  ]);
+  checkSlice('小队详情', sliceBetween('function renderPartyDetailPane()', 'function renderRoster()'), [
+    "renderCloudSkeleton('detail')",
+    'renderCloudStatePanel({',
+    "retryAction: 'party-detail-refresh'",
+    'UI-PARTY-ERROR',
+    'UI-PARTY-REFRESH',
+  ]);
+  checkSlice('只读角色卡弹窗', sliceBetween('function renderCloudShareViewerHtml(viewer)', 'function bindEvents()'), [
+    "renderCloudSkeleton('detail')",
+    'renderCloudStatePanel({',
+    'data-action="roster-open-share" data-code="${esc(viewer.code || \'\')}"',
+    '重试读取',
+    'data-action="close-dialog"',
+    'offlineHint: true',
+  ]);
+  checkSlice('官方技能库', sliceBetween('function renderOfficialLibrary()', 'async function adoptOfficialSkill('), [
+    "renderCloudOfflineBanner('reload-library', '重新连接')",
+    "renderCloudSkeleton('catalog')",
+    'renderCloudStatePanel({',
+    "retryAction: 'reload-library'",
+    'UI-CAT-ERROR-SKILL',
+    'UI-CAT-RELOAD-SKILL',
+  ]);
+  checkSlice('官方物品库', sliceBetween('function renderOfficialItems()', 'async function adoptOfficialItem('), [
+    "renderCloudOfflineBanner('reload-items', '重新连接')",
+    "renderCloudSkeleton('catalog')",
+    'renderCloudStatePanel({',
+    "retryAction: 'reload-items'",
+    'UI-CAT-ERROR-ITEM',
+    'UI-CAT-RELOAD-ITEM',
+  ]);
+
+  const bindSource = sliceBetween('function bindEvents()', 'async function init()');
+  for (const marker of [
+    "window.addEventListener('offline'",
+    "window.addEventListener('online'",
+    'ui.networkOnline = false;',
+    'ui.networkOnline = true;',
+    "['workshop', 'roster', 'library', 'items']",
+    'renderRoute({ keepScroll: true })',
+    '网络已恢复，正在重新连接云端…',
+    'loadWorkshop()',
+    'loadShares()',
+    'loadParties()',
+  ]) {
+    assert.ok(bindSource.includes(marker), 'bindEvents 缺少网络状态接入：' + marker);
+  }
+  assert.match(bindSource, /window\.addEventListener\('offline',[\s\S]*?ui\.networkOnline = false;[\s\S]*?renderRoute\(\{ keepScroll: true \}\);/);
+  assert.match(bindSource, /window\.addEventListener\('online',[\s\S]*?ui\.networkOnline = true;[\s\S]*?网络已恢复，正在重新连接云端…[\s\S]*?loadWorkshop\(\);[\s\S]*?loadShares\(\);[\s\S]*?loadParties\(\);/);
+
+  const usages = [...appSource.matchAll(/localStorage\.(?:getItem|setItem)\(([^)]*)\)/g)].map(match => match[0]);
+  assert.equal(usages.length, 2, '第三批 UI/UX 优化不得改变 localStorage 用法与调用次数');
+  for (const usage of usages) assert.match(usage, /SERVER_ACTIVE_KEY/, 'localStorage 仍只用于记住上次选中的角色 ID');
+});

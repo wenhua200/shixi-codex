@@ -6063,11 +6063,19 @@
 
   function renderOfficialLibrary() {
     const head = pageHead(uiLabel('UI-CAT-SKILL-EYEBROW', 'OFFICIAL CODEX · 在线技能表快照'), uiLabel('UI-CAT-SKILL-TITLE', '官方技能库'), 'SK-01');
+    const offlineBanner = renderCloudOfflineBanner('reload-library', '重新连接');
     if (officialLibrary.error) {
-      return `<section class="page page-library">${head}<div class="panel"><div class="empty-state"><div class="empty-icon">${icon('info')}</div><h2>${esc(uiLabel('UI-CAT-ERROR-SKILL', '暂时读不到官方技能库'))}</h2><p>${esc(officialLibrary.error)}</p><button type="button" class="btn btn-primary" data-action="reload-library">${icon('arrow')}${esc(uiLabel('UI-CAT-RELOAD-SKILL', '重新读取'))}</button></div></div></section>`;
+      return `<section class="page page-library">${head}${offlineBanner}${renderCloudStatePanel({
+        variant: 'error',
+        iconName: 'scroll',
+        title: uiLabel('UI-CAT-ERROR-SKILL', '暂时读不到官方技能库'),
+        message: officialLibrary.error,
+        retryAction: 'reload-library',
+        retryLabel: uiLabel('UI-CAT-RELOAD-SKILL', '重新读取'),
+      })}</section>`;
     }
     if (!officialLibrary.loaded) {
-      return `<section class="page page-library">${head}<div class="panel"><div class="empty-state"><div class="empty-icon">${icon('scroll')}</div><h2>${esc(uiLabel('UI-CAT-READING-SKILL', '正在读取官方技能库…'))}</h2><p>正在从角色卡后端取得技能表快照。</p></div></div></section>`;
+      return `<section class="page page-library">${head}${offlineBanner}${renderCloudSkeleton('catalog')}</section>`;
     }
     ensureOfficialSelection(true);
     const visible = getVisibleOfficialSkills();
@@ -6081,6 +6089,7 @@
     const pane = ui.mobilePane && ui.mobilePane.library === 'detail' ? 'detail' : 'list';
     return `<section class="page page-library">
       ${fullHead}
+      ${offlineBanner}
       <div class="library-sync-note">${icon('info')}<span>数据库快照生成于 ${esc(meta.generatedAt ? meta.generatedAt.slice(0, 10) : '未知')}${syncTime ? ' · 后端同步于 ' + esc(syncTime) : ''}${meta.contentSha256 ? ' · 内容指纹 ' + esc(meta.contentSha256.slice(0, 12)) : ''}。正在使用当前角色：<strong>${esc(current.profile.name.trim() || '未命名角色')}</strong>。</span></div>
       ${cloudCatalogSyncStatusHtml()}
       <div class="skills-workbench library-workbench mobile-pane-${pane}">
@@ -6387,11 +6396,19 @@
     const eyebrow = uiLabel('UI-CAT-ITEM-EYEBROW', 'OFFICIAL ITEMS · 在线物品表快照');
     const title = uiLabel('UI-CAT-ITEM-TITLE', '官方物品库');
     const description = 'IT-01';
+    const offlineBanner = renderCloudOfflineBanner('reload-items', '重新连接');
     if (officialItemLibrary.error) {
-      return `<section class="page page-items">${pageHead(eyebrow, title, description)}<div class="panel"><div class="empty-state"><div class="empty-icon">${icon('info')}</div><h2>${esc(uiLabel('UI-CAT-ERROR-ITEM', '暂时读不到官方物品库'))}</h2><p>${esc(officialItemLibrary.error)}</p><button type="button" class="btn btn-primary" data-action="reload-items">${icon('arrow')}${esc(uiLabel('UI-CAT-RELOAD-ITEM', '重新读取'))}</button></div></div></section>`;
+      return `<section class="page page-items">${pageHead(eyebrow, title, description)}${offlineBanner}${renderCloudStatePanel({
+        variant: 'error',
+        iconName: 'inventory',
+        title: uiLabel('UI-CAT-ERROR-ITEM', '暂时读不到官方物品库'),
+        message: officialItemLibrary.error,
+        retryAction: 'reload-items',
+        retryLabel: uiLabel('UI-CAT-RELOAD-ITEM', '重新读取'),
+      })}</section>`;
     }
     if (!officialItemLibrary.loaded) {
-      return `<section class="page page-items">${pageHead(eyebrow, title, description)}<div class="panel"><div class="empty-state"><div class="empty-icon">${icon('inventory')}</div><h2>${esc(uiLabel('UI-CAT-READING-ITEM', '正在读取官方物品库…'))}</h2><p>正在从角色卡后端取得物品表快照。</p></div></div></section>`;
+      return `<section class="page page-items">${pageHead(eyebrow, title, description)}${offlineBanner}${renderCloudSkeleton('catalog')}</section>`;
     }
     ensureItemSelection(true);
     const visible = getVisibleOfficialItems();
@@ -6406,6 +6423,7 @@
     const pane = ui.mobilePane && ui.mobilePane.items === 'detail' ? 'detail' : 'list';
     return `<section class="page page-items">
       ${fullHead}
+      ${offlineBanner}
       <div class="library-sync-note">${icon('info')}<span>数据库快照生成于 ${esc(meta.generatedAt ? meta.generatedAt.slice(0, 10) : '未知')}${syncTime ? ' · 后端同步于 ' + esc(syncTime) : ''}${meta.contentSha256 ? ' · 内容指纹 ' + esc(meta.contentSha256.slice(0, 12)) : ''}。正在使用当前角色：<strong>${esc(current.profile.name.trim() || '未命名角色')}</strong>。</span>${uiLineHelp('IT-02', 4, { className: 'ui-help-inline', title: '查看快照与价格说明' })}</div>
       ${cloudCatalogSyncStatusHtml()}
       <div class="skills-workbench library-workbench item-workbench mobile-pane-${pane}">
@@ -8328,6 +8346,7 @@
   // ------------------------------------------------------------------------
 
   const ui = {
+    networkOnline: typeof navigator === 'undefined' ? true : navigator.onLine !== false,
     selectedAttr: 'strength',
     attrEditor: null,
     pendingAttrEditor: null,
@@ -8443,6 +8462,64 @@
       viewer: null,
     },
   };
+
+  function isOfflineNow() {
+    return ui.networkOnline === false || (typeof navigator !== 'undefined' && navigator.onLine === false);
+  }
+
+  function isNetworkLikeError(message) {
+    return /无法连接|网络|超时|离线|Failed to fetch|NetworkError|ECONN|502|503|504/i.test(String(message || ''));
+  }
+
+  function renderCloudOfflineBanner(retryAction, retryLabel = '重新连接') {
+    if (!isOfflineNow()) return '';
+    const button = retryAction
+      ? `<button type="button" class="btn btn-ghost btn-sm" data-action="${esc(retryAction)}">${icon('arrow')}${esc(retryLabel)}</button>`
+      : '';
+    return `<div class="cloud-offline-banner" role="status">${icon('cloud')}<span class="cloud-offline-banner-copy">当前处于离线状态，本地角色卡与已缓存官方库仍可离线正常使用；恢复联网后点击刷新即可同步云端。</span>${button}</div>`;
+  }
+
+  function renderCloudSkeleton(variant = 'cards', count = 6) {
+    const aria = 'aria-busy="true" aria-label="正在加载云端内容"';
+    const card = `<div class="cloud-skeleton-card" aria-hidden="true">
+      <div class="cloud-skeleton-head"><span class="cloud-skeleton-avatar"></span><span class="cloud-skeleton-line w-md"></span></div>
+      <div class="cloud-skeleton-body"><span class="cloud-skeleton-line w-lg"></span><span class="cloud-skeleton-line w-md"></span></div>
+      <div class="cloud-skeleton-tags"><span class="cloud-skeleton-line"></span><span class="cloud-skeleton-line"></span></div>
+    </div>`;
+    if (variant === 'detail') {
+      const rows = '<span class="cloud-skeleton-row"></span>'.repeat(4);
+      return `<div class="cloud-skeleton-grid is-detail" ${aria}>
+        <div class="cloud-skeleton-card" aria-hidden="true"><div class="cloud-skeleton-head"><span class="cloud-skeleton-avatar"></span><div class="cloud-skeleton-body"><span class="cloud-skeleton-line w-md"></span><span class="cloud-skeleton-line w-sm"></span></div></div><span class="cloud-skeleton-line w-lg"></span></div>
+        <div class="cloud-skeleton-card" aria-hidden="true"><span class="cloud-skeleton-line w-md"></span><div class="cloud-skeleton-block"></div></div>
+        <div class="cloud-skeleton-card" aria-hidden="true"><div class="cloud-skeleton-list">${rows}</div></div>
+      </div>`;
+    }
+    if (variant === 'catalog') {
+      const leftRows = '<span class="cloud-skeleton-row"></span>'.repeat(5);
+      const rightRows = '<span class="cloud-skeleton-row"></span>'.repeat(3);
+      return `<div class="cloud-skeleton-grid is-catalog" ${aria}>
+        <div class="cloud-skeleton-card" aria-hidden="true"><div class="cloud-skeleton-head"><span class="cloud-skeleton-avatar"></span><span class="cloud-skeleton-line w-md"></span></div><span class="cloud-skeleton-line w-lg"></span><div class="cloud-skeleton-list">${leftRows}</div></div>
+        <div class="cloud-skeleton-card" aria-hidden="true"><div class="cloud-skeleton-head"><span class="cloud-skeleton-avatar"></span><div class="cloud-skeleton-body"><span class="cloud-skeleton-line w-md"></span><span class="cloud-skeleton-line w-sm"></span></div></div><span class="cloud-skeleton-line w-lg"></span><span class="cloud-skeleton-line w-md"></span><div class="cloud-skeleton-block"></div><div class="cloud-skeleton-list">${rightRows}</div></div>
+      </div>`;
+    }
+    const total = Math.max(1, Number(count) || 1);
+    return `<div class="cloud-skeleton-grid" ${aria}>${Array.from({ length: total }, () => card).join('')}</div>`;
+  }
+
+  function renderCloudStatePanel({ variant = 'error', iconName = 'info', title, message, retryAction = '', retryLabel = '重试', extraHtml = '', offlineHint = false }) {
+    const friendlyOffline = variant === 'error' && (isOfflineNow() || isNetworkLikeError(message) || offlineHint);
+    const stateClass = friendlyOffline || variant === 'offline' ? 'is-offline' : (variant === 'empty' ? 'is-empty' : 'is-error');
+    const hintHtml = friendlyOffline
+      ? `<div class="cloud-state-hint">${icon('info')}<span>离线或弱网下，你的本地角色卡与离线官方库仍可照常使用；网络恢复后点击下方按钮即可重试。</span></div>`
+      : '';
+    const retryHtml = retryAction
+      ? `<button type="button" class="btn btn-primary" data-action="${esc(retryAction)}">${icon('arrow')}${esc(retryLabel)}</button>`
+      : '';
+    const actionsHtml = retryHtml || extraHtml
+      ? `<div class="cloud-state-actions">${retryHtml}${extraHtml || ''}</div>`
+      : '';
+    return `<section class="cloud-state-panel ${stateClass}" role="${variant === 'error' ? 'alert' : 'status'}"><span class="cloud-state-icon">${icon(iconName || 'info')}</span><h2>${esc(title || '')}</h2>${message ? `<p>${esc(message)}</p>` : ''}${hintHtml}${actionsHtml}</section>`;
+  }
 
   function toast(message, type = 'success', duration = 2800) {
     const region = $('#toastRegion');
@@ -13085,10 +13162,17 @@
       ? `<span class="chip chip-teal">${icon('cloud')}云端账号：${esc((session.user && (session.user.nickname || session.user.email)) || '已登录')}</span>`
       : `<span class="chip">${icon('cloud')}未登录云端账号</span><button type="button" class="btn-link" data-action="cloud-open-account">登录后可发布与编辑作品 →</button>`;
     let body = '';
-    if (ws.error && !ws.items.length) {
-      body = `<div class="panel"><div class="empty-state"><div class="empty-icon">${icon('info')}</div><h2>${esc(uiLabel('UI-WS-ERROR', '暂时读不到创意工坊'))}</h2><p>${esc(ws.error)}</p><button type="button" class="btn btn-primary" data-action="workshop-reload">${icon('arrow')}${esc(uiLabel('UI-WS-RELOAD', '刷新工坊'))}</button></div></div>`;
-    } else if (!ws.loaded && ws.loading) {
-      body = `<div class="panel"><div class="empty-state"><div class="empty-icon">${icon('spark')}</div><h2>${esc(uiLabel('UI-WS-READING', '正在读取创意工坊…'))}</h2><p>正在从云端获取玩家发布的技能、物品与物品格式。</p></div></div>`;
+    if (ws.error && !ws.loaded) {
+      body = renderCloudStatePanel({
+        variant: 'error',
+        iconName: 'info',
+        title: uiLabel('UI-WS-ERROR', '暂时读不到创意工坊'),
+        message: ws.error,
+        retryAction: 'workshop-reload',
+        retryLabel: uiLabel('UI-WS-RELOAD', '刷新工坊'),
+      });
+    } else if ((ws.loading && !ws.loaded) || (!ws.loaded && !ws.error)) {
+      body = renderCloudSkeleton('cards', 6);
     } else if (!ws.items.length) {
       body = `<div class="panel"><div class="empty-state"><div class="empty-icon">${icon('spark')}</div><p>${esc(ws.error || uiLabel('UI-WS-EMPTY', '工坊里还没有作品，来发布第一件吧。'))}</p><button type="button" class="btn btn-primary" data-action="cloud-open-publish">${icon('upload')}${esc(uiLabel('UI-WS-PUBLISH', '发布新作品'))}</button></div></div>`;
     } else {
@@ -13096,6 +13180,7 @@
     }
     return `<section class="page page-workshop">
       ${head}
+      ${renderCloudOfflineBanner('workshop-reload', '重新连接')}
       <div class="workshop-toolbar">
         <div class="workshop-search">${icon('search')}<input id="workshopSearch" type="search" value="${esc(ws.q)}" placeholder="${esc(uiLabel('UI-WS-SEARCH-PLACEHOLDER', '搜索作品标题、作者、标签或简介…'))}" aria-label="搜索创意工坊作品" autocomplete="off" spellcheck="false"></div>
       </div>
@@ -13722,16 +13807,23 @@
       .concat(shareProfessionOptions().map(name => `<option value="${esc(name)}"${s.profession === name ? ' selected' : ''}>${esc(name)}</option>`)).join('');
     let body = '';
     if (s.error && !s.loaded) {
-      body = `<div class="panel"><div class="empty-state"><div class="empty-icon">${icon('info')}</div><h2>${esc(uiLabel('UI-ROSTER-ERROR', '暂时读不到角色一览'))}</h2><p>${esc(s.error)}</p><button type="button" class="btn btn-primary" data-action="roster-reload">${icon('arrow')}${esc(uiLabel('UI-ROSTER-RELOAD', '刷新角色一览'))}</button></div></div>`;
-    } else if (!s.loaded) {
-      body = `<div class="panel"><div class="empty-state"><div class="empty-icon">${icon('spark')}</div><h2>${esc(uiLabel('UI-ROSTER-READING', '正在读取角色一览…'))}</h2><p>正在从云端获取公开的只读角色卡。</p></div></div>`;
+      body = renderCloudStatePanel({
+        variant: 'error',
+        iconName: 'info',
+        title: uiLabel('UI-ROSTER-ERROR', '暂时读不到角色一览'),
+        message: s.error,
+        retryAction: 'roster-reload',
+        retryLabel: uiLabel('UI-ROSTER-RELOAD', '刷新角色一览'),
+      });
+    } else if (!s.loaded && !s.error) {
+      body = renderCloudSkeleton('cards', 6);
     } else if (!s.items.length) {
       const filtered = Boolean(String(s.q || '').trim()) || s.profession !== 'all' || s.mine;
       body = `<div class="panel"><div class="empty-state"><div class="empty-icon">${icon('spark')}</div><p>${esc(filtered ? uiLabel('UI-ROSTER-NO-MATCH', '没有找到匹配的云端角色，换个关键词或筛选试试。') : uiLabel('UI-ROSTER-EMPTY', '云端角色广场还没有公开的角色卡。'))}</p></div></div>`;
     } else {
       body = `<div class="roster-grid">${s.items.map(renderRosterShareCard).join('')}</div>`;
     }
-    return `<div class="workshop-toolbar roster-toolbar">
+    return `${renderCloudOfflineBanner('roster-reload', '重新连接')}<div class="workshop-toolbar roster-toolbar">
         <div class="workshop-search">${icon('search')}<input id="rosterSearch" type="search" value="${esc(s.q)}" placeholder="${esc(uiLabel('UI-ROSTER-SEARCH-PLACEHOLDER', '搜索角色名、作者、职业或简介…'))}" aria-label="搜索云端角色" autocomplete="off" spellcheck="false"></div>
         <label class="roster-select-wrap"><span class="field-label">${esc(uiLabel('UI-ROSTER-PROFESSION-LABEL', '职业'))}</span><select id="rosterProfession" class="select roster-select" aria-label="按职业筛选云端角色">${options}</select></label>
         <button type="button" class="filter-chip ${s.mine ? 'active' : ''}" data-action="roster-toggle-mine" aria-pressed="${s.mine}">${esc(uiLabel('UI-ROSTER-TOGGLE-MINE', '只看我上传的'))}</button>
@@ -13981,16 +14073,23 @@
     const p = s.parties;
     let body = '';
     if (p.error && !p.loaded) {
-      body = `<div class="panel"><div class="empty-state"><div class="empty-icon">${icon('info')}</div><h2>${esc(uiLabel('UI-PARTY-ERROR', '暂时读不到跑团小队'))}</h2><p>${esc(p.error)}</p><button type="button" class="btn btn-primary" data-action="party-reload">${icon('arrow')}${esc(uiLabel('UI-PARTY-RELOAD', '刷新小队列表'))}</button></div></div>`;
+      body = renderCloudStatePanel({
+        variant: 'error',
+        iconName: 'flag',
+        title: uiLabel('UI-PARTY-ERROR', '暂时读不到跑团小队'),
+        message: p.error,
+        retryAction: 'party-reload',
+        retryLabel: uiLabel('UI-PARTY-RELOAD', '刷新小队列表'),
+      });
     } else if (!p.loaded) {
-      body = `<div class="panel"><div class="empty-state"><div class="empty-icon">${icon('flag')}</div><h2>${esc(uiLabel('UI-PARTY-READING', '正在读取跑团小队…'))}</h2><p>正在从云端获取跑团小队列表。</p></div></div>`;
+      body = renderCloudSkeleton('cards', 4);
     } else if (!p.items.length) {
       const filtered = Boolean(String(p.q || '').trim()) || p.mine;
       body = `<div class="panel"><div class="empty-state"><div class="empty-icon">${icon('flag')}</div><p>${esc(filtered ? uiLabel('UI-PARTY-NO-MATCH', '没有找到匹配的小队，换个关键词或筛选试试。') : uiLabel('UI-PARTY-EMPTY', '还没有跑团小队，创建第一支小队吧。'))}</p><button type="button" class="btn btn-primary" data-action="party-new">${icon('plus')}${esc(uiLabel('UI-PARTY-CREATE', '新建小队'))}</button></div></div>`;
     } else {
       body = `<div class="party-list-grid">${p.items.map(renderPartyCard).join('')}</div>`;
     }
-    return `${renderPartyJoinPanel()}
+    return `${renderCloudOfflineBanner('party-reload', '重新连接')}${renderPartyJoinPanel()}
       ${s.partyForm && s.partyForm.mode === 'create' ? renderPartyFormPanel() : ''}
       <div class="workshop-toolbar roster-toolbar">
         <div class="workshop-search">${icon('search')}<input id="partySearch" type="search" value="${esc(p.q)}" placeholder="${esc(uiLabel('UI-PARTY-SEARCH-PLACEHOLDER', '搜索小队名、GM、简介或小队码…'))}" aria-label="搜索跑团小队" autocomplete="off" spellcheck="false"></div>
@@ -14007,11 +14106,17 @@
     const s = ui.roster;
     const backButton = `<button type="button" class="btn btn-ghost btn-sm" data-action="party-back">${esc(uiLabel('UI-PARTY-BACK', '← 返回小队列表'))}</button>`;
     if (s.detailLoading && !s.detail) {
-      return `<div class="party-detail-top">${backButton}</div><div class="panel"><div class="empty-state"><div class="empty-icon">${icon('flag')}</div><h2>正在读取小队…</h2><p>正在获取小队成员与云端角色卡。</p></div></div>`;
+      return `<div class="party-detail-top">${backButton}</div>${renderCloudSkeleton('detail')}`;
     }
     if (s.detailError && !s.detail) {
-      return `<div class="party-detail-top">${backButton}</div>
-        <div class="panel"><div class="empty-state"><div class="empty-icon">${icon('info')}</div><h2>${esc(uiLabel('UI-PARTY-ERROR', '暂时读不到跑团小队'))}</h2><p>${esc(s.detailError)}</p><button type="button" class="btn btn-primary" data-action="party-detail-refresh">${icon('search')}${esc(uiLabel('UI-PARTY-REFRESH', '刷新小队'))}</button></div></div>`;
+      return `<div class="party-detail-top">${backButton}</div>${renderCloudStatePanel({
+        variant: 'error',
+        iconName: 'flag',
+        title: uiLabel('UI-PARTY-ERROR', '暂时读不到跑团小队'),
+        message: s.detailError,
+        retryAction: 'party-detail-refresh',
+        retryLabel: uiLabel('UI-PARTY-REFRESH', '刷新小队'),
+      })}`;
     }
     const party = s.detail;
     if (!party) return '';
@@ -14075,10 +14180,18 @@
     const closeButton = `<button type="button" class="icon-btn" data-action="close-dialog" aria-label="${esc(uiLabel('UI-BTN-CLOSE', '关闭'))}">${icon('close')}</button>`;
     const head = `<div class="modal-head"><div><p class="eyebrow">CLOUD SHARE · 只读角色卡</p><h2>${icon('scroll')}${esc(uiLabel('UI-ROSTER-DETAIL-TITLE', '只读角色卡'))}</h2><p>${esc(uiCopyLine('ROST-02', 0))}</p></div>${closeButton}</div>`;
     if (viewer.loading) {
-      return `<div class="modal-card cloud-card readonly-sheet">${head}<div class="modal-body"><div class="empty-state"><div class="empty-icon">${icon('spark')}</div><h2>正在打开云端角色卡…</h2><p>正在读取分享码 ${esc(viewer.code || '')} 的角色资料。</p></div></div></div>`;
+      return `<div class="modal-card cloud-card readonly-sheet">${head}<div class="modal-body">${renderCloudSkeleton('detail')}</div></div>`;
     }
     if (viewer.error) {
-      return `<div class="modal-card cloud-card readonly-sheet">${head}<div class="modal-body"><div class="cloud-error" role="alert">${icon('info')}<span>${esc(viewer.error)}</span></div><div class="readonly-actions"><button type="button" class="btn btn-ghost" data-action="close-dialog">${esc(uiLabel('UI-BTN-CLOSE', '关闭'))}</button></div></div></div>`;
+      const extraHtml = `<button type="button" class="btn btn-primary" data-action="roster-open-share" data-code="${esc(viewer.code || '')}">${icon('arrow')}重试读取</button><button type="button" class="btn btn-ghost" data-action="close-dialog">${esc(uiLabel('UI-BTN-CLOSE', '关闭'))}</button>`;
+      return `<div class="modal-card cloud-card readonly-sheet">${head}<div class="modal-body">${renderCloudStatePanel({
+        variant: 'error',
+        iconName: 'scroll',
+        title: '暂时读不到这张角色卡',
+        message: viewer.error,
+        extraHtml,
+        offlineHint: true,
+      })}</div></div>`;
     }
     const share = viewer.share;
     const card = share && share.card && typeof share.card === 'object' ? share.card : null;
@@ -14456,6 +14569,28 @@
         const id = ui.pendingScrollTarget; ui.pendingScrollTarget = null;
         requestAnimationFrame(() => document.getElementById(id)?.scrollIntoView({ block: 'start' }));
       }
+    });
+    window.addEventListener('offline', () => {
+      ui.networkOnline = false;
+      if (['workshop', 'roster', 'library', 'items'].includes(activeRoute)) renderRoute({ keepScroll: true });
+    });
+    window.addEventListener('online', () => {
+      ui.networkOnline = true;
+      const ws = ui.cloud.workshop;
+      const roster = ui.roster;
+      const parties = roster.parties;
+      const retryWorkshop = activeRoute === 'workshop' && ws.error && !ws.loaded;
+      const retryShares = activeRoute === 'roster' && roster.error && !roster.loaded;
+      const retryParties = activeRoute === 'roster' && parties.error && !parties.loaded;
+      if (retryWorkshop || retryShares || retryParties) {
+        toast('网络已恢复，正在重新连接云端…', 'info', 2400);
+        if (retryWorkshop) loadWorkshop();
+        else if (retryShares && (!retryParties || roster.tab !== 'parties')) loadShares();
+        else if (retryParties) loadParties();
+        else renderRoute({ keepScroll: true });
+        return;
+      }
+      if (['workshop', 'roster', 'library', 'items'].includes(activeRoute)) renderRoute({ keepScroll: true });
     });
 
     $('#charChip')?.addEventListener('click', openCharDialog);
