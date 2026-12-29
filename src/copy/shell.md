@@ -36,6 +36,9 @@
 - `UI-NAV-TRAITS`：特性能力
 - `UI-NAV-INVENTORY`：行囊账本
 - `UI-NAV-RELATIONS`：人际关系
+- `UI-NAV-GROUP-CHAR`：当前角色
+- `UI-NAV-GROUP-LIBRARY`：官方资料库
+- `UI-NAV-GROUP-CLOUD`：云端广场
 - `UI-TOP-OPEN-NAV`：打开导航
 - `UI-TOP-MANAGE-CHAR`：管理角色
 - `UI-TOP-IMPORT`：导入角色备份
@@ -45,6 +48,8 @@
 - `UI-TOP-PRINT`：打印当前页面
 - `UI-TOP-CLOUD-ACCOUNT`：云端账号
 - `UI-TOP-CLOUD-SHARE`：云端分享
+- `UI-TOP-MORE`：更多操作
+- `UI-TOP-SAVE-STATUS`：保存状态
 - `UI-BTN-SAVE`：保存
 - `UI-BTN-CANCEL`：取消
 - `UI-BTN-CLOSE`：关闭

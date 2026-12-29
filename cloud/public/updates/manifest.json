@@ -1,19 +1,19 @@
 {
   "schemaVersion": 1,
   "hotfix": {
-    "version": "0.4.1+3",
+    "version": "0.4.1+4",
     "coreVersion": "0.4.1",
     "minCoreVersion": "0.4.1",
-    "sha256": "5d40161641a716250e1b00510d0055cf2739901ce846275af7a5e26eabdce06e",
-    "sizeBytes": 1781008,
+    "sha256": "695b6b6192287048cdda2f9c321288fcc673b4d2d7d7754d8320cf4a0c8ec8f8",
+    "sizeBytes": 1792107,
     "url": "https://not-don-quixote.kdns.fr/updates/index.html",
-    "notes": "只读角色卡新增标志物/基盘给予的技能与可展开完整详情；程序内浏览计入浏览量；修复弹窗打开时右下角提示被模糊的问题",
-    "publishedAt": "2026-12-29T07:08:03.981Z"
+    "notes": "第一批 UI/UX 优化：侧边栏三组导航重排、手机端顶栏瘦身与全端保存状态可见、弹窗统一清态与安全区适配、局部重绘保持展开态与滚动位置",
+    "publishedAt": "2026-12-29T08:08:28.290Z"
   },
   "installer": {
     "version": "0.4.1",
     "notes": "内置前端热更新与大版本更新提醒底座，修复魔法原文特征解析",
     "releaseUrl": "https://github.com/wenhua200/shixi-codex/releases/latest",
-    "publishedAt": "2026-12-29T07:08:03.981Z"
+    "publishedAt": "2026-12-29T08:08:28.290Z"
   }
 }

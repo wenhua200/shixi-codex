@@ -2391,6 +2391,16 @@
     saveMode = mode;
     const chip = $('#saveChip');
     const text = $('#saveText');
+    const topStatus = $('#topSaveStatus');
+    const topLabel = $('#topSaveLabel');
+    if (topStatus) {
+      topStatus.classList.toggle('is-saving', mode === 'saving');
+      topStatus.classList.toggle('is-error', mode === 'error');
+      topStatus.classList.toggle('is-saved', mode === 'saved');
+      const topText = mode === 'saving' ? '保存中' : mode === 'error' ? '保存失败' : mode === 'saved' ? '已保存' : '保存状态';
+      if (topLabel) topLabel.textContent = topText;
+      topStatus.title = mode === 'error' ? (lastSaveError || uiCopy('XC-13')) : topText;
+    }
     if (!chip || !text) return;
     chip.classList.toggle('saving', mode === 'saving');
     chip.classList.toggle('error', mode === 'error');
@@ -7783,6 +7793,16 @@
     }, duration);
   }
 
+  function detailsPersistKey(details) {
+    if (details.id) return 'id:' + details.id;
+    if (details.hasAttribute('data-persist-open')) return 'data-persist-open:' + details.getAttribute('data-persist-open');
+    const summary = details.querySelector(':scope > summary');
+    const summaryText = summary ? summary.textContent : '';
+    return (typeof details.className === 'string' ? details.className : '') + '::' + summaryText.trim().slice(0, 80);
+  }
+
+  const PERSIST_SCROLL_SELECTORS = ['.skill-list-panel', '.library-list-panel', '.item-library-list', '[data-persist-scroll]'];
+
   function renderRoute(options = {}) {
     hideFloatingHelp();
     if (ui.formulaDraftCharId !== current.id) {
@@ -7797,7 +7817,36 @@
     if (routeChanged) ui.classCoreOpen = false;
     const main = $('#main');
     const renderers = { overview: renderOverview, profile: renderProfile, attributes: renderAttributes, skills: renderSkills, library: renderOfficialLibrary, items: renderOfficialItems, workshop: renderWorkshop, roster: renderRoster, traits: renderTraits, inventory: renderInventory, relations: renderRelations };
+    let persistOpenKeys = null;
+    let persistScroll = null;
+    if (!routeChanged && options.keepScroll) {
+      persistOpenKeys = new Set();
+      main.querySelectorAll('details[open]').forEach(details => {
+        if (details.classList.contains('ui-help') || details.closest('.ui-help')) return;
+        persistOpenKeys.add(detailsPersistKey(details));
+      });
+      persistScroll = [];
+      PERSIST_SCROLL_SELECTORS.forEach(selector => {
+        main.querySelectorAll(selector).forEach((container, index) => {
+          persistScroll.push({ selector, index, scrollTop: container.scrollTop });
+        });
+      });
+    }
     main.innerHTML = renderers[route]();
+    if (persistOpenKeys) {
+      main.querySelectorAll('details').forEach(details => {
+        if (details.classList.contains('ui-help') || details.closest('.ui-help')) return;
+        if (persistOpenKeys.has(detailsPersistKey(details))) details.open = true;
+      });
+    }
+    if (persistScroll) {
+      PERSIST_SCROLL_SELECTORS.forEach(selector => {
+        main.querySelectorAll(selector).forEach((container, index) => {
+          const saved = persistScroll.find(item => item.selector === selector && item.index === index);
+          if (saved) container.scrollTop = saved.scrollTop;
+        });
+      });
+    }
     if (!options.keepScroll) window.scrollTo(0, 0);
     refreshLive();
     requestAnimationFrame(() => {
@@ -8265,6 +8314,14 @@
     if (action === 'resolve-confirm') {
       const dialog = $('#confirmDialog');
       if (dialog && dialog.open) dialog.close(element.dataset.value || 'cancel');
+      return;
+    }
+    if (action === 'top-menu-import' || action === 'top-menu-export' || action === 'top-menu-print') {
+      const menu = $('#topMoreMenu');
+      if (menu) menu.open = false;
+      if (action === 'top-menu-import') $('#importBtn')?.click();
+      else if (action === 'top-menu-export') $('#exportBtn')?.click();
+      else $('#printBtn')?.click();
       return;
     }
 
@@ -13359,6 +13416,20 @@
   // Event wiring & boot
   // ------------------------------------------------------------------------
 
+  function cleanupDialogState(dialog) {
+    if (!dialog) return;
+    hideFloatingHelp();
+    if (dialog.id === 'attrDialog') ui.attrEditor = null;
+    if (dialog.id === 'statDialog') ui.statEditor = null;
+    if (dialog.id === 'ledgerDialog') ui.ledgerEditor = null;
+    if (dialog.id === 'skillDialog') ui.skillParse = null;
+    if (dialog.id === 'markerDialog') ui.markerDialog = null;
+    if (dialog.id === 'itemDialog') ui.itemEditor = null;
+    if (dialog.id === 'imageDialog') { ui.imageDialog = null; dialog.classList.remove('image-modal-wide'); }
+    if (dialog.id === 'cloudDialog') ui.cloud.dialog = null;
+    if (dialog.id === 'rosterDialog') ui.roster.viewer = null;
+  }
+
   function bindEvents() {
     ensureImageUploadInput();
     document.addEventListener('input', onInput);
@@ -13376,6 +13447,8 @@
     document.addEventListener('click', event => {
       const target = event.target instanceof Element ? event.target : null;
       if (!target) return;
+      const topMoreMenu = $('#topMoreMenu');
+      if (topMoreMenu && topMoreMenu.open && !target.closest('#topMoreMenu')) topMoreMenu.open = false;
       if (!target.closest('.ui-help')) $$('.ui-help[open]').forEach(details => { details.open = false; });
       const actionEl = target.closest('[data-action]');
       if (actionEl && !(actionEl.matches('select[data-action="change-item-format"]'))) {
@@ -13388,8 +13461,15 @@
       }
       const dialog = target.closest('dialog');
       if (dialog && target === dialog) {
-        if (dialog.id === 'itemDialog') ui.itemEditor = null;
-        if (dialog.id === 'imageDialog') { ui.imageDialog = null; dialog.classList.remove('image-modal-wide'); }
+        const skillParseRaw = ui.skillParse ? String(ui.skillParse.raw ?? ui.skillParse.text ?? '').trim() : '';
+        const markerDialogRaw = ui.markerDialog ? String(ui.markerDialog.raw ?? ui.markerDialog.text ?? '').trim() : '';
+        const editingDialog = (dialog.id === 'itemDialog' && ui.itemEditor)
+          || (dialog.id === 'skillDialog' && ui.skillParse && skillParseRaw)
+          || (dialog.id === 'markerDialog' && ui.markerDialog && markerDialogRaw);
+        if (editingDialog) {
+          toast('编辑窗口请点「取消」或「保存 / 完成」关闭，避免误触丢失内容', 'info', 2400);
+          return;
+        }
         dialog.close('dismiss');
       }
     });
@@ -13445,21 +13525,21 @@
         }
       }
       if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'k') {
-        if (activeRoute === 'skills') {
+        let selector = '';
+        if (activeRoute === 'skills') selector = '#skillSearch';
+        else if (activeRoute === 'library') selector = '#librarySearch';
+        else if (activeRoute === 'items') selector = '#itemSearch';
+        else if (activeRoute === 'workshop') selector = '#workshopSearch';
+        else if (activeRoute === 'roster') selector = ui.roster.tab === 'parties' ? '#partySearch' : '#rosterSearch';
+        if (selector) {
           event.preventDefault();
-          const input = $('#skillSearch');
-          if (input) { input.focus(); input.select(); }
-        } else if (activeRoute === 'library') {
-          event.preventDefault();
-          const input = $('#librarySearch');
-          if (input) { input.focus(); input.select(); }
-        } else if (activeRoute === 'items') {
-          event.preventDefault();
-          const input = $('#itemSearch');
+          const input = $(selector);
           if (input) { input.focus(); input.select(); }
         }
       }
       if (event.key === 'Escape') {
+        const topMoreMenu = $('#topMoreMenu');
+        if (topMoreMenu && topMoreMenu.open) { topMoreMenu.open = false; return; }
         if (ui.imageDialog) {
           const confirmDialog = $('#confirmDialog');
           if (!confirmDialog || !confirmDialog.open) { closeImageDialog(); return; }
@@ -13486,6 +13566,11 @@
     $('#saveChip')?.addEventListener('click', () => {
       if (saveMode === 'error' && lastSaveError) toast(lastSaveError, 'error', 6200);
     });
+    $('#topSaveStatus')?.addEventListener('click', () => {
+      if (saveMode === 'error') { toast(lastSaveError || uiCopy('XC-13'), 'error', 6200); return; }
+      const statusText = ($('#topSaveLabel')?.textContent || '').trim() || (saveMode === 'saving' ? '保存中' : '已保存');
+      toast(statusText, 'info', 2200);
+    });
     $('#mobileMenuBtn')?.addEventListener('click', () => { $('#sidebar')?.classList.contains('open') ? closeNav() : openNav(); });
     $('#navBackdrop')?.addEventListener('click', closeNav);
     $$('[data-route-link]').forEach(link => link.addEventListener('click', closeNav));
@@ -13495,19 +13580,8 @@
     $('#cloudAccountBtn')?.addEventListener('click', () => openCloudAccountModal('login'));
     $('#cloudShareBtn')?.addEventListener('click', () => openCloudShareDialog());
 
-    $$('dialog').forEach(dialog => {
-      dialog.addEventListener('close', () => {
-        hideFloatingHelp();
-        if (dialog.id === 'statDialog') ui.statEditor = null;
-        if (dialog.id === 'attrDialog') ui.attrEditor = null;
-        if (dialog.id === 'ledgerDialog') ui.ledgerEditor = null;
-        if (dialog.id === 'markerDialog') ui.markerDialog = null;
-        if (dialog.id === 'skillDialog') ui.skillParse = null;
-        if (dialog.id === 'itemDialog') ui.itemEditor = null;
-        if (dialog.id === 'imageDialog') { ui.imageDialog = null; dialog.classList.remove('image-modal-wide'); }
-        if (dialog.id === 'cloudDialog') ui.cloud.dialog = null;
-        if (dialog.id === 'rosterDialog') ui.roster.viewer = null;
-      });
+    $$('dialog.modal').forEach(dialog => {
+      dialog.addEventListener('close', () => cleanupDialogState(dialog));
     });
     document.addEventListener('toggle', event => {
       const target = event.target;

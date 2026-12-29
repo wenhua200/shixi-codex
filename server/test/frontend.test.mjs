@@ -548,3 +548,149 @@ test('前端热更新：清单检查、自动健康确认、更新横幅与大�
   assert.equal(usages.length, 2, '前端热更新不得在 src/app.js 新增 localStorage 调用，忽略记录应封装在 cloud-client.js');
   for (const usage of usages) assert.match(usage, /SERVER_ACTIVE_KEY/);
 });
+
+test('第一批 UI/UX 优化：侧边栏三组导航、顶栏保存状态与窄屏更多菜单标记齐全', () => {
+  const shellSource = read('src/copy/shell.md');
+  const mergedCopy = readCopySource();
+  const newCopy = {
+    'UI-NAV-GROUP-CHAR': '当前角色',
+    'UI-NAV-GROUP-LIBRARY': '官方资料库',
+    'UI-NAV-GROUP-CLOUD': '云端广场',
+    'UI-TOP-MORE': '更多操作',
+    'UI-TOP-SAVE-STATUS': '保存状态',
+  };
+  for (const [id, text] of Object.entries(newCopy)) {
+    assert.match(shellSource, new RegExp('^- `' + id + '`：' + text + '$', 'm'), 'src/copy/shell.md 应包含新增文案：' + id);
+    assert.equal(mergedCopy[id] && mergedCopy[id][0], text, '解析后的文案应与 shell.md 一致：' + id);
+  }
+
+  const navStart = template.indexOf('<nav class="nav"');
+  const navEnd = template.indexOf('</nav>', navStart);
+  assert.ok(navStart > 0 && navEnd > navStart, 'src/template.html 应包含主导航');
+  const nav = template.slice(navStart, navEnd);
+  assert.equal((nav.match(/class="nav-group"/g) || []).length, 3, '侧边栏导航应重排为 3 个 .nav-group');
+  assert.equal((nav.match(/class="nav-group-label"/g) || []).length, 3, '每个导航分组应有 .nav-group-label');
+  assert.equal((nav.match(/class="nav-item"/g) || []).length, 11, '原有 11 个角色卡分区链接应全部保留');
+  for (const id of ['UI-NAV-GROUP-CHAR', 'UI-NAV-GROUP-LIBRARY', 'UI-NAV-GROUP-CLOUD']) {
+    assert.ok(nav.includes('data-copy="' + id + '"'), '导航分组标题缺少文案绑定：' + id);
+  }
+  const navOrder = ['overview', 'profile', 'attributes', 'skills', 'traits', 'inventory', 'relations', 'library', 'items', 'workshop', 'roster'];
+  let lastIndex = -1;
+  for (const route of navOrder) {
+    const index = nav.indexOf('data-route-link="' + route + '"');
+    assert.ok(index > lastIndex, '导航项顺序应符合三组重排：' + route);
+    lastIndex = index;
+  }
+  for (const badge of ['navSkills', 'navLibrary', 'navItems']) {
+    assert.ok(nav.includes('data-live="' + badge + '"'), '导航徽标应保留：' + badge);
+  }
+
+  assert.ok(template.includes('id="topSaveStatus"'), 'src/template.html 应包含顶栏保存状态按钮 #topSaveStatus');
+  assert.ok(template.includes('class="top-save-status"'), '保存状态按钮应使用 .top-save-status');
+  assert.ok(template.includes('data-copy-aria="UI-TOP-SAVE-STATUS"'), '保存状态按钮应绑定文案 aria');
+  assert.ok(template.includes('id="topSaveLabel"'), 'src/template.html 应包含保存状态文案节点 #topSaveLabel');
+  assert.ok(template.includes('id="topMoreMenu"'), 'src/template.html 应包含窄屏更多菜单 #topMoreMenu');
+  assert.equal((template.match(/class="icon-btn topbar-desktop-tool"/g) || []).length, 3, '原有导入/导出/打印按钮应加 topbar-desktop-tool');
+  assert.ok(template.includes('data-copy-aria="UI-TOP-MORE"'), '更多菜单触发器应绑定 UI-TOP-MORE');
+  assert.ok(template.includes('id="i-more"'), '模板应内置三点省略 SVG 图标');
+  for (const action of ['top-menu-import', 'top-menu-export', 'top-menu-print']) {
+    assert.ok(template.includes('data-action="' + action + '"'), '更多菜单缺少动作按钮：' + action);
+  }
+  for (const label of ['导入角色备份 JSON / XLSX', '导出当前角色备份', '打印当前页面']) {
+    assert.ok(template.includes(label), '更多菜单应显示完整中文文案：' + label);
+  }
+});
+
+test('第一批 UI/UX 优化：弹窗清态防误触、路由保态与快捷搜索覆盖，且 localStorage 用法不变', () => {
+  assert.match(appSource, /function cleanupDialogState\(dialog\) \{/, 'src/app.js 应新增 cleanupDialogState');
+  const cleanupStart = appSource.indexOf('function cleanupDialogState(dialog)');
+  const cleanupEnd = appSource.indexOf('function bindEvents()', cleanupStart);
+  assert.ok(cleanupStart > 0 && cleanupEnd > cleanupStart, '应能定位 cleanupDialogState');
+  const cleanupSource = appSource.slice(cleanupStart, cleanupEnd);
+  for (const marker of [
+    "dialog.id === 'attrDialog'", 'ui.attrEditor = null',
+    "dialog.id === 'statDialog'", 'ui.statEditor = null',
+    "dialog.id === 'ledgerDialog'", 'ui.ledgerEditor = null',
+    "dialog.id === 'skillDialog'", 'ui.skillParse = null',
+    "dialog.id === 'markerDialog'", 'ui.markerDialog = null',
+    "dialog.id === 'itemDialog'", 'ui.itemEditor = null',
+    "dialog.id === 'imageDialog'", 'ui.imageDialog = null', 'image-modal-wide',
+    "dialog.id === 'cloudDialog'", 'ui.cloud.dialog = null',
+    "dialog.id === 'rosterDialog'", 'ui.roster.viewer = null',
+    'hideFloatingHelp()',
+  ]) {
+    assert.ok(cleanupSource.includes(marker), 'cleanupDialogState 缺少清态映射：' + marker);
+  }
+  assert.ok(appSource.includes("$$('dialog.modal').forEach(dialog => {"), '应为所有 dialog.modal 逐个绑定 close 监听');
+  assert.ok(appSource.includes("dialog.addEventListener('close', () => cleanupDialogState(dialog));"), 'close 事件应统一走 cleanupDialogState');
+
+  for (const marker of [
+    "dialog.id === 'itemDialog' && ui.itemEditor",
+    "dialog.id === 'skillDialog' && ui.skillParse",
+    "dialog.id === 'markerDialog' && ui.markerDialog",
+    "toast('编辑窗口请点「取消」或「保存 / 完成」关闭，避免误触丢失内容', 'info', 2400)",
+    "dialog.close('dismiss')",
+  ]) {
+    assert.ok(appSource.includes(marker), '编辑弹窗防误触缺少标记：' + marker);
+  }
+
+  assert.ok(appSource.includes("main.querySelectorAll('details[open]')"), 'renderRoute 应快照已展开的 details[open]');
+  for (const marker of [
+    'data-persist-open',
+    'summaryText.trim().slice(0, 80)',
+    "'.skill-list-panel', '.library-list-panel', '.item-library-list', '[data-persist-scroll]'",
+    'scrollTop: container.scrollTop',
+    'container.scrollTop = saved.scrollTop',
+    'details.open = true',
+  ]) {
+    assert.ok(appSource.includes(marker), 'renderRoute 保态缺少：' + marker);
+  }
+
+  const shortcutStart = appSource.indexOf("(event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'k'");
+  const shortcutEnd = appSource.indexOf("if (event.key === 'Escape')", shortcutStart);
+  assert.ok(shortcutStart > 0 && shortcutEnd > shortcutStart, '应能定位 Ctrl/Cmd + K 处理');
+  const shortcutSource = appSource.slice(shortcutStart, shortcutEnd);
+  for (const marker of [
+    "activeRoute === 'workshop'",
+    "activeRoute === 'roster'",
+    "ui.roster.tab === 'parties'",
+    "'#workshopSearch'", "'#rosterSearch'", "'#partySearch'",
+  ]) {
+    assert.ok(shortcutSource.includes(marker), 'Ctrl/Cmd + K 快捷搜索缺少覆盖：' + marker);
+  }
+
+  for (const marker of [
+    'topSaveStatus', 'topSaveLabel',
+    "topStatus.classList.toggle('is-saving'", "topStatus.classList.toggle('is-error'", "topStatus.classList.toggle('is-saved'",
+    "lastSaveError || uiCopy('XC-13')",
+    "action === 'top-menu-import'", "$('#importBtn')?.click()",
+    "action === 'top-menu-export'", "$('#exportBtn')?.click()",
+    "$('#printBtn')?.click()",
+    "target.closest('#topMoreMenu')",
+  ]) {
+    assert.ok(appSource.includes(marker), '顶栏保存状态/更多菜单交互缺少：' + marker);
+  }
+
+  const usages = [...appSource.matchAll(/localStorage\.(?:getItem|setItem)\(([^)]*)\)/g)].map(match => match[0]);
+  assert.equal(usages.length, 2, '本轮 UI/UX 优化不得改变 localStorage 调用数量');
+  for (const usage of usages) assert.match(usage, /SERVER_ACTIVE_KEY/);
+});
+
+test('第一批 UI/UX 优化：分组导航、保存状态、动态视口、安全区与窄屏弹窗样式齐全', () => {
+  for (const marker of [
+    '.nav-group', '.nav-group-label', '.top-save-status', '.top-more-menu', '.topbar-desktop-tool',
+    '100dvh', '88dvh', 'safe-area-inset-bottom', 'max-width: 680px',
+    '.is-saving', '.is-error', '.is-saved',
+    'calc(100dvh - 20px)', 'calc(100vw - 16px)',
+  ]) {
+    assert.ok(styles.includes(marker), 'src/styles.css 缺少样式/回退标记：' + marker);
+  }
+  assert.match(styles, /\.sidebar-foot[^{]*\{[^}]*padding-bottom:\s*calc\([^)]*env\(safe-area-inset-bottom/, '.sidebar-foot 应补安全区留白');
+  assert.match(styles, /\.main\s*\{[^}]*padding-bottom:\s*calc\([^)]*env\(safe-area-inset-bottom/, '.main 应补安全区留白');
+  assert.match(styles, /\.modal-foot\s*\{[^}]*padding-bottom:\s*calc\([^)]*env\(safe-area-inset-bottom/, '.modal-foot 应补安全区留白');
+  assert.match(styles, /\.toast-region\s*\{[^}]*bottom:\s*calc\([^)]*env\(safe-area-inset-bottom/, '.toast-region 应补安全区留白');
+  assert.match(styles, /\.sidebar\s*\{[^}]*overflow-y:\s*auto/, '侧栏应可纵向滚动');
+  assert.match(styles, /\.topbar \.icon-btn\s*\{\s*width:\s*38px;\s*height:\s*38px;\s*\}/, '≤680px 顶栏图标按钮至少 36×36px');
+  assert.match(styles, /dialog\.modal\s*\{[^}]*min\(88dvh, 820px\)/, 'dialog.modal 应补 88dvh 回退');
+  assert.match(styles, /\.modal-card\s*\{[^}]*max-height:\s*88vh;\s*max-height:\s*88dvh;/, '.modal-card 应补 88dvh 回退');
+});

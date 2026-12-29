@@ -21,6 +21,7 @@
     <symbol id="i-relations" viewBox="0 0 24 24"><circle cx="9" cy="8.2" r="3.1"/><path d="M2.8 19c.8-3.2 3-4.8 6.2-4.8s5.4 1.6 6.2 4.8"/><circle cx="17.2" cy="9.5" r="2.3"/><path d="M16.2 14.2c2.6-.2 4.5 1.2 5.1 3.8"/></symbol>
     <symbol id="i-menu" viewBox="0 0 24 24"><path d="M4 7h16M4 12h16M4 17h16"/></symbol>
     <symbol id="i-close" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></symbol>
+    <symbol id="i-more" viewBox="0 0 24 24"><circle cx="5" cy="12" r="1.7" fill="currentColor" stroke="none"/><circle cx="12" cy="12" r="1.7" fill="currentColor" stroke="none"/><circle cx="19" cy="12" r="1.7" fill="currentColor" stroke="none"/></symbol>
     <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
     <symbol id="i-minus" viewBox="0 0 24 24"><path d="M5 12h14"/></symbol>
     <symbol id="i-trash" viewBox="0 0 24 24"><path d="M4 7h16M9 7V4.5h6V7M7 7l.8 12.4h8.4L17 7M10 11v5M14 11v5"/></symbol>
@@ -60,17 +61,26 @@
       </div>
       <div class="sidebar-caption" data-copy="UI-SIDEBAR-CAPTION">全时空领域 · 独立角色卡</div>
       <nav class="nav" aria-label="角色卡分区">
-        <a href="#overview" class="nav-item" data-route-link="overview"><svg><use href="#i-overview"/></svg><span data-copy="UI-NAV-OVERVIEW">概览</span></a>
-        <a href="#profile" class="nav-item" data-route-link="profile"><svg><use href="#i-profile"/></svg><span data-copy="UI-NAV-PROFILE">基础档案</span></a>
-        <a href="#attributes" class="nav-item" data-route-link="attributes"><svg><use href="#i-attributes"/></svg><span data-copy="UI-NAV-ATTRIBUTES">属性成长</span></a>
-        <a href="#skills" class="nav-item" data-route-link="skills"><svg><use href="#i-skills"/></svg><span data-copy="UI-NAV-SKILLS">技能列表</span><span class="nav-badge" data-live="navSkills" hidden></span></a>
-        <a href="#library" class="nav-item" data-route-link="library"><svg><use href="#i-scroll"/></svg><span data-copy="UI-NAV-LIBRARY">官方技能库</span><span class="nav-badge" data-live="navLibrary" hidden></span></a>
-        <a href="#items" class="nav-item" data-route-link="items"><svg><use href="#i-inventory"/></svg><span data-copy="UI-NAV-ITEMS">官方物品库</span><span class="nav-badge" data-live="navItems" hidden></span></a>
-        <a href="#workshop" class="nav-item" data-route-link="workshop"><svg><use href="#i-spark"/></svg><span data-copy="UI-NAV-WORKSHOP">创意工坊</span></a>
-        <a href="#roster" class="nav-item" data-route-link="roster"><svg><use href="#i-relations"/></svg><span data-copy="UI-NAV-ROSTER">角色一览</span></a>
-        <a href="#traits" class="nav-item" data-route-link="traits"><svg><use href="#i-traits"/></svg><span data-copy="UI-NAV-TRAITS">特性能力</span></a>
-        <a href="#inventory" class="nav-item" data-route-link="inventory"><svg><use href="#i-inventory"/></svg><span data-copy="UI-NAV-INVENTORY">行囊账本</span></a>
-        <a href="#relations" class="nav-item" data-route-link="relations"><svg><use href="#i-relations"/></svg><span data-copy="UI-NAV-RELATIONS">人际关系</span></a>
+        <div class="nav-group">
+          <div class="nav-group-label" data-copy="UI-NAV-GROUP-CHAR">当前角色</div>
+          <a href="#overview" class="nav-item" data-route-link="overview"><svg><use href="#i-overview"/></svg><span data-copy="UI-NAV-OVERVIEW">概览</span></a>
+          <a href="#profile" class="nav-item" data-route-link="profile"><svg><use href="#i-profile"/></svg><span data-copy="UI-NAV-PROFILE">基础档案</span></a>
+          <a href="#attributes" class="nav-item" data-route-link="attributes"><svg><use href="#i-attributes"/></svg><span data-copy="UI-NAV-ATTRIBUTES">属性成长</span></a>
+          <a href="#skills" class="nav-item" data-route-link="skills"><svg><use href="#i-skills"/></svg><span data-copy="UI-NAV-SKILLS">技能列表</span><span class="nav-badge" data-live="navSkills" hidden></span></a>
+          <a href="#traits" class="nav-item" data-route-link="traits"><svg><use href="#i-traits"/></svg><span data-copy="UI-NAV-TRAITS">特性能力</span></a>
+          <a href="#inventory" class="nav-item" data-route-link="inventory"><svg><use href="#i-inventory"/></svg><span data-copy="UI-NAV-INVENTORY">行囊账本</span></a>
+          <a href="#relations" class="nav-item" data-route-link="relations"><svg><use href="#i-relations"/></svg><span data-copy="UI-NAV-RELATIONS">人际关系</span></a>
+        </div>
+        <div class="nav-group">
+          <div class="nav-group-label" data-copy="UI-NAV-GROUP-LIBRARY">官方资料库</div>
+          <a href="#library" class="nav-item" data-route-link="library"><svg><use href="#i-scroll"/></svg><span data-copy="UI-NAV-LIBRARY">官方技能库</span><span class="nav-badge" data-live="navLibrary" hidden></span></a>
+          <a href="#items" class="nav-item" data-route-link="items"><svg><use href="#i-inventory"/></svg><span data-copy="UI-NAV-ITEMS">官方物品库</span><span class="nav-badge" data-live="navItems" hidden></span></a>
+        </div>
+        <div class="nav-group">
+          <div class="nav-group-label" data-copy="UI-NAV-GROUP-CLOUD">云端广场</div>
+          <a href="#workshop" class="nav-item" data-route-link="workshop"><svg><use href="#i-spark"/></svg><span data-copy="UI-NAV-WORKSHOP">创意工坊</span></a>
+          <a href="#roster" class="nav-item" data-route-link="roster"><svg><use href="#i-relations"/></svg><span data-copy="UI-NAV-ROSTER">角色一览</span></a>
+        </div>
       </nav>
       <div class="sidebar-foot">
         <div class="save-chip" id="saveChip"><span class="save-dot"></span><span id="saveText">正在连接后端…</span></div>
@@ -93,12 +103,21 @@
             <span class="char-chip-text"><strong id="topName">未命名角色</strong><small id="topMeta">尚未选择职业</small></span>
             <svg class="char-chip-chevron"><use href="#i-chevron"/></svg>
           </button>
+          <button class="top-save-status" id="topSaveStatus" type="button" data-copy-aria="UI-TOP-SAVE-STATUS" title="保存状态"><span class="save-dot"></span><span class="top-save-label" id="topSaveLabel"></span></button>
           <span class="topbar-divider" aria-hidden="true"></span>
           <button class="icon-btn cloud-account-btn" id="cloudAccountBtn" data-copy-aria="UI-TOP-CLOUD-ACCOUNT" data-copy-title="UI-TOP-CLOUD-ACCOUNT" aria-label="云端账号" title="云端账号" aria-haspopup="dialog"><svg><use href="#i-cloud"/></svg><span class="cloud-account-mark" id="cloudAccountMark" hidden></span></button>
           <button class="icon-btn" id="cloudShareBtn" data-copy-aria="UI-TOP-CLOUD-SHARE" data-copy-title="UI-TOP-CLOUD-SHARE" aria-label="云端分享" title="云端分享" aria-haspopup="dialog"><svg><use href="#i-share"/></svg></button>
-          <button class="icon-btn" id="importBtn" data-copy-aria="UI-TOP-IMPORT" data-copy-title="UI-TOP-IMPORT-TITLE" aria-label="导入角色备份" title="导入角色备份 (JSON)"><svg><use href="#i-upload"/></svg></button>
-          <button class="icon-btn" id="exportBtn" data-copy-aria="UI-TOP-EXPORT" data-copy-title="UI-TOP-EXPORT-TITLE" aria-label="导出当前角色备份" title="导出当前角色备份 (JSON)"><svg><use href="#i-download"/></svg></button>
-          <button class="icon-btn" id="printBtn" data-copy-aria="UI-TOP-PRINT" data-copy-title="UI-TOP-PRINT" aria-label="打印当前页面" title="打印当前页面"><svg><use href="#i-printer"/></svg></button>
+          <button class="icon-btn topbar-desktop-tool" id="importBtn" data-copy-aria="UI-TOP-IMPORT" data-copy-title="UI-TOP-IMPORT-TITLE" aria-label="导入角色备份" title="导入角色备份 (JSON)"><svg><use href="#i-upload"/></svg></button>
+          <button class="icon-btn topbar-desktop-tool" id="exportBtn" data-copy-aria="UI-TOP-EXPORT" data-copy-title="UI-TOP-EXPORT-TITLE" aria-label="导出当前角色备份" title="导出当前角色备份 (JSON)"><svg><use href="#i-download"/></svg></button>
+          <button class="icon-btn topbar-desktop-tool" id="printBtn" data-copy-aria="UI-TOP-PRINT" data-copy-title="UI-TOP-PRINT" aria-label="打印当前页面" title="打印当前页面"><svg><use href="#i-printer"/></svg></button>
+          <details class="top-more-menu" id="topMoreMenu">
+            <summary class="icon-btn top-more-trigger" data-copy-aria="UI-TOP-MORE" data-copy-title="UI-TOP-MORE" aria-label="更多操作" title="更多操作"><svg><use href="#i-more"/></svg></summary>
+            <div class="top-more-popover" role="menu">
+              <button type="button" class="top-more-item" role="menuitem" data-action="top-menu-import"><svg><use href="#i-upload"/></svg><span>导入角色备份 JSON / XLSX</span></button>
+              <button type="button" class="top-more-item" role="menuitem" data-action="top-menu-export"><svg><use href="#i-download"/></svg><span>导出当前角色备份</span></button>
+              <button type="button" class="top-more-item" role="menuitem" data-action="top-menu-print"><svg><use href="#i-printer"/></svg><span>打印当前页面</span></button>
+            </div>
+          </details>
         </div>
       </header>
       <div id="updateBanner" class="update-banner" role="status" hidden></div>
