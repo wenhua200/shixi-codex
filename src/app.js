@@ -61,6 +61,17 @@
     传承人: { all: 1, fixed: { constitution: 1 } },
     超级使用者: { all: 2, fixed: {}, choice: { amount: 1, options: ALL_ATTR_KEYS } },
   };
+  /** 职业学识增长：每升一级触发一次；single=选一项知识，super=三步流程。 */
+  const CLASS_KNOWLEDGE_GROWTH_RULES = {
+    武者: { profGain: 30, mode: 'single' },
+    异能者: { profGain: 30, mode: 'single' },
+    魔法师: { profGain: 50, mode: 'single' },
+    科技战士: { profGain: 50, mode: 'single' },
+    契约人: { profGain: 40, mode: 'single' },
+    秘器师: { profGain: 40, mode: 'single' },
+    传承人: { profGain: 30, mode: 'single' },
+    超级使用者: { profGain: 50, mode: 'super' },
+  };
   /** 属性提升里程碑：达到该职业等级的节点时，可额外分配两项属性提升。 */
   const ATTR_BOOST_SCHEDULE = Object.freeze({
     武者: [{ level: 6, bonus: 2 }, { level: 12, bonus: 5 }],
@@ -711,6 +722,7 @@
     const snapshot = { ...pending.snapshot };
     tracking.boosts.push({ level: pending.level, bonus: pending.bonus, attrs: [first, second], snapshot });
     reconcileTalentGrowth(character);
+    reconcileKnowledgeGrowth(character);
     return {
       ok: true,
       level: pending.level,
@@ -784,7 +796,370 @@
     if (typeof attr !== 'string' || !ATTR_LABEL[attr]) return { ok: false, reason: 'invalid_attribute' };
     tracking.farewell = { attr };
     reconcileTalentGrowth(character);
+    reconcileKnowledgeGrowth(character);
     return { ok: true, attr };
+  }
+
+  // ------------------------------------------------------------------------
+  // Knowledge helpers: origin parsing, quick add/upgrade & growth tracking
+  // ------------------------------------------------------------------------
+
+  function parseKnowledgeLevelNum(raw) {
+    if (typeof raw === 'number') return Number.isFinite(raw) ? Math.trunc(raw) : null;
+    const text = String(raw ?? '').trim();
+    if (!text) return null;
+    const match = text.match(/-?\d+/);
+    if (!match) return null;
+    const value = Number(match[0]);
+    return Number.isFinite(value) ? Math.trunc(value) : null;
+  }
+
+  function formatKnowledgeLevel(n) {
+    const value = Number(n);
+    return 'Lv.' + (Number.isFinite(value) ? Math.trunc(value) : 1);
+  }
+
+  function findKnowledgeEntry(c, name) {
+    const target = String(name ?? '').trim();
+    if (!c || !Array.isArray(c.knowledge) || !target) return null;
+    return c.knowledge.find(item => item && String(item.name ?? '').trim() === target) || null;
+  }
+
+  /** 过滤掉导语里的非知识短语（选择说明、等级说明、句子片段等），保留知识候选名。 */
+  function looksLikeKnowledgeName(name) {
+    const text = String(name ?? '').trim();
+    if (!text || text.length > 32) return false;
+    const core = text.replace(/（[^）]*）|\([^)]*\)/g, '').trim();
+    if (!core) return false;
+    if (/^(?:lv\.?|level|等级)\s*-?\d+/i.test(core)) return false;
+    if (/[，。；：！？\r\n\t]/.test(text)) return false;
+    if (/(?:选择|获得|以下|可选|默认|初始|技能|列表|项目|机会|点数|提升|升级|重复)/.test(core)) return false;
+    if (/^(?:知识|专业知识|基础知识)$/.test(core)) return false;
+    return true;
+  }
+
+  /** 解析故乡导语：默认必得知识、可选候选知识、快捷档位与自由输入规则。 */
+  function parseOriginKnowledgeGuide(originMeta) {
+    const guide = String(originMeta && originMeta.guide ? originMeta.guide : '');
+    const metaName = String(originMeta && originMeta.name ? originMeta.name : '').trim();
+    const metaGroup = String(originMeta && originMeta.group ? originMeta.group : '').trim();
+    const source = /^(?:异界|殊途|异变)/.test(metaName)
+      ? metaName
+      : (/^(?:异界|殊途|异变)$/.test(metaGroup) ? metaGroup : (metaName || metaGroup));
+
+    let levelModes = ['Lv.1', 'Lv.2', 'Lv.3'];
+    let allowCustom = false;
+    let maxLevel = null;
+    let defaultMode = 'Lv.1';
+    if (/^异界/.test(source) || /^异界/.test(metaGroup)) {
+      levelModes = ['+1']; allowCustom = false; maxLevel = 4; defaultMode = '+1';
+    } else if (/^童话/.test(source)) {
+      levelModes = ['Lv.4', 'Lv.1', 'Lv.-1']; allowCustom = false; defaultMode = 'Lv.1';
+    } else if (/^俗世/.test(source)) {
+      levelModes = ['Lv.1', 'Lv.2', 'Lv.3', '+1']; allowCustom = true; defaultMode = 'Lv.1';
+    } else if (/^殊途/.test(source)) {
+      const immortal = /仙/.test(metaName) || /仙/.test(metaGroup) || /仙/.test(guide);
+      if (immortal) {
+        levelModes = ['+1', 'Lv.2', 'Lv.3', 'Lv.4']; allowCustom = false; maxLevel = 4; defaultMode = 'Lv.2';
+      } else {
+        levelModes = ['+1', 'Lv.1', 'Lv.2', 'Lv.3']; allowCustom = false; maxLevel = 3; defaultMode = '+1';
+      }
+    } else if (/^星海/.test(source)) {
+      levelModes = ['Lv.3', 'Lv.2', 'Lv.1']; allowCustom = true; defaultMode = 'Lv.2';
+    } else if (/^异变/.test(source)) {
+      levelModes = ['Lv.2', 'Lv.3']; allowCustom = true; defaultMode = 'Lv.2';
+    } else if (/^战维/.test(source)) {
+      levelModes = ['Lv.4']; allowCustom = true; defaultMode = 'Lv.4';
+    } else if (/^废土/.test(source)) {
+      levelModes = ['Lv.2']; allowCustom = false; defaultMode = 'Lv.2';
+    } else if (/^江湖/.test(source)) {
+      levelModes = ['Lv.1', 'Lv.3', '+1']; allowCustom = false; defaultMode = 'Lv.1';
+    } else {
+      levelModes = ['Lv.1', 'Lv.2', 'Lv.3']; allowCustom = true; defaultMode = 'Lv.1';
+    }
+
+    const defaults = [];
+    const defaultNames = new Set();
+    const defaultRe = /「([^」]+)」\s*(?:lv\.?\s*(-?\d+))/gi;
+    let dm;
+    while ((dm = defaultRe.exec(guide)) !== null) {
+      const name = String(dm[1] || '').trim();
+      const level = Number(dm[2]);
+      if (!name || !Number.isFinite(level) || defaultNames.has(name)) continue;
+      defaultNames.add(name);
+      defaults.push({ name, level });
+    }
+
+    // 仅从可选区块提取候选知识：兼容江湖/异界/童话/殊途/废土/星海等不同导语。
+    const markers = [
+      /此外[，,]?\s*(?:你)?(?:还)?(?:可以|可获得)/g,
+      /那之后[，,]?/g,
+      /可用的自选列表/g,
+      /(?:可以|可)?(?:从|在)以下/g,
+      /可以从\s*[\[「]/g,
+      /自由选择/g,
+    ];
+    let choiceStart = -1;
+    for (const marker of markers) {
+      marker.lastIndex = 0;
+      const found = marker.exec(guide);
+      if (found && (choiceStart < 0 || found.index < choiceStart)) choiceStart = found.index;
+    }
+    const choiceRegion = choiceStart >= 0 ? guide.slice(choiceStart) : guide;
+    const choices = [];
+    const choiceNames = new Set();
+    const tokenRes = [/「([^」\n]+)」/g, /\[([^\[\]\n]+)\]/g];
+    for (const tokenRe of tokenRes) {
+      let tm;
+      while ((tm = tokenRe.exec(choiceRegion)) !== null) {
+        const name = String(tm[1] || '').trim();
+        if (!name || defaultNames.has(name) || choiceNames.has(name)) continue;
+        if (!looksLikeKnowledgeName(name)) continue;
+        choiceNames.add(name);
+        choices.push(name);
+      }
+    }
+    return { defaults, choices, levelModes, allowCustom, defaultMode, maxLevel };
+  }
+
+  function originRuleForCurrent() {
+    const originMeta = current && current.profile ? ORIGIN_BY_NAME[current.profile.origin] : null;
+    return originMeta ? parseOriginKnowledgeGuide(originMeta) : null;
+  }
+
+  function selectedOriginKnowledgeMode(rule) {
+    if (!rule || !Array.isArray(rule.levelModes) || !rule.levelModes.length) return 'Lv.1';
+    return rule.levelModes.includes(ui.originKnowledgeMode) ? ui.originKnowledgeMode : rule.defaultMode;
+  }
+
+  /** 按快捷档位加入或升级知识；同名知识始终复用同一行，不重复插入。 */
+  function upsertKnowledgeWithMode(c, name, mode, { maxLevel = null } = {}) {
+    if (!c || typeof c !== 'object') return { ok: false, reason: 'invalid_character' };
+    if (!Array.isArray(c.knowledge)) c.knowledge = [];
+    const cleanName = String(name ?? '').trim();
+    if (!cleanName) return { ok: false, reason: 'empty_name' };
+    const rawMode = String(mode ?? '').trim();
+    const existing = findKnowledgeEntry(c, cleanName);
+    const cap = maxLevel === null || maxLevel === undefined || maxLevel === ''
+      ? null
+      : parseKnowledgeLevelNum(maxLevel);
+    if (rawMode === '+1') {
+      if (!existing) {
+        const created = { id: uid('knowledge'), name: cleanName, level: 'Lv.1', proficiency: 0 };
+        c.knowledge.push(created);
+        return { ok: true, action: 'added', name: cleanName, level: created.level, maxLevel: cap };
+      }
+      const parsed = parseKnowledgeLevelNum(existing.level);
+      const currentLv = parsed === null ? 1 : parsed;
+      if (cap !== null && currentLv >= cap) {
+        return { ok: false, reason: 'max_level', name: cleanName, level: formatKnowledgeLevel(currentLv), maxLevel: cap };
+      }
+      existing.level = formatKnowledgeLevel(currentLv + 1);
+      return { ok: true, action: 'updated', name: cleanName, level: existing.level, previousLevel: formatKnowledgeLevel(currentLv), maxLevel: cap };
+    }
+    const targetLv = parseKnowledgeLevelNum(rawMode);
+    if (targetLv === null) return { ok: false, reason: 'invalid_mode', name: cleanName, mode: rawMode };
+    if (!existing) {
+      const created = { id: uid('knowledge'), name: cleanName, level: formatKnowledgeLevel(targetLv), proficiency: 0 };
+      c.knowledge.push(created);
+      return { ok: true, action: 'added', name: cleanName, level: created.level, maxLevel: cap };
+    }
+    const parsed = parseKnowledgeLevelNum(existing.level);
+    const currentLv = parsed === null ? 1 : parsed;
+    const nextLv = Math.max(currentLv, targetLv);
+    if (nextLv === currentLv) {
+      return { ok: false, reason: 'already_mastered', name: cleanName, level: formatKnowledgeLevel(currentLv), maxLevel: cap };
+    }
+    existing.level = formatKnowledgeLevel(nextLv);
+    return { ok: true, action: 'updated', name: cleanName, level: existing.level, previousLevel: formatKnowledgeLevel(currentLv), maxLevel: cap };
+  }
+
+  /** 增加知识熟练度：满 100 按《知识规则》进位提升等级，余数保留为当前熟练度。 */
+  function addKnowledgeProficiency(c, name, delta) {
+    if (!c || typeof c !== 'object') return { learned: false, leveledUp: false, newLevel: null, proficiency: 0, reason: 'invalid_character' };
+    if (!Array.isArray(c.knowledge)) c.knowledge = [];
+    const cleanName = String(name ?? '').trim();
+    if (!cleanName) return { learned: false, leveledUp: false, newLevel: null, proficiency: 0, reason: 'empty_name' };
+    const existing = findKnowledgeEntry(c, cleanName);
+    if (!existing) {
+      c.knowledge.push({ id: uid('knowledge'), name: cleanName, level: 'Lv.1', proficiency: 0 });
+      return { learned: true, leveledUp: false, newLevel: 1, proficiency: 0 };
+    }
+    const parsed = parseKnowledgeLevelNum(existing.level);
+    const lv = parsed === null ? 1 : parsed;
+    const totalProf = num(existing.proficiency) + num(delta);
+    if (totalProf >= 100) {
+      const levelGain = Math.floor(totalProf / 100);
+      const newLevel = lv + levelGain;
+      existing.level = formatKnowledgeLevel(newLevel);
+      existing.proficiency = round(totalProf % 100);
+      return { learned: false, leveledUp: true, newLevel, proficiency: existing.proficiency };
+    }
+    existing.proficiency = round(totalProf);
+    return { learned: false, leveledUp: false, newLevel: lv, proficiency: existing.proficiency };
+  }
+
+  function knowledgeProficiencyToast(name, result, gain) {
+    if (!result) return '';
+    if (result.learned) return `已习得「${name}」Lv.1（熟练度 0）`;
+    if (result.leveledUp) return `「${name}」熟练度 +${fmt(gain)}，提升至 ${formatKnowledgeLevel(result.newLevel)}（剩余熟练度 ${fmt(result.proficiency)}）`;
+    return `「${name}」熟练度 +${fmt(gain)}（当前 ${fmt(result.proficiency)}，${formatKnowledgeLevel(result.newLevel)}）`;
+  }
+
+  /** 读取 character.featureNotes.__knowledgeGrowth（JSON 字符串），不存在或损坏时返回 null。 */
+  function readKnowledgeGrowth(c) {
+    if (!c || typeof c !== 'object') return null;
+    const notes = c.featureNotes && typeof c.featureNotes === 'object' ? c.featureNotes : null;
+    const raw = notes ? notes.__knowledgeGrowth : null;
+    if (typeof raw !== 'string' || !raw.trim()) return null;
+    try {
+      const parsed = JSON.parse(raw);
+      if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return null;
+      const baseRaw = Number(parsed.baseLevel);
+      const state = {
+        cls: typeof parsed.cls === 'string' ? parsed.cls : '',
+        baseLevel: Number.isFinite(baseRaw) && baseRaw >= 1 ? Math.floor(baseRaw) : 1,
+        applied: [],
+      };
+      const seen = new Set();
+      for (const entry of (Array.isArray(parsed.applied) ? parsed.applied : [])) {
+        if (!entry || typeof entry !== 'object') continue;
+        const level = Number(entry.level);
+        if (!Number.isInteger(level) || level < 1 || seen.has(level)) continue;
+        seen.add(level);
+        state.applied.push({ level, summary: typeof entry.summary === 'string' ? entry.summary : String(entry.summary ?? '') });
+      }
+      state.applied.sort((a, b) => a.level - b.level);
+      if (parsed.draft && typeof parsed.draft === 'object' && !Array.isArray(parsed.draft)) {
+        const draftLevel = Math.floor(Number(parsed.draft.level) || 0);
+        if (draftLevel >= 1) {
+          state.draft = {
+            level: draftLevel,
+            step1Done: parsed.draft.step1Done === true,
+            step2Done: parsed.draft.step2Done === true,
+            step3Done: parsed.draft.step3Done === true,
+            step1Name: typeof parsed.draft.step1Name === 'string' ? parsed.draft.step1Name : '',
+            step2Name: typeof parsed.draft.step2Name === 'string' ? parsed.draft.step2Name : '',
+            step3Name: typeof parsed.draft.step3Name === 'string' ? parsed.draft.step3Name : '',
+          };
+        }
+      }
+      return state;
+    } catch (error) {
+      return null;
+    }
+  }
+
+  function writeKnowledgeGrowth(c, state) {
+    if (!c || typeof c !== 'object') return c;
+    if (!c.featureNotes || typeof c.featureNotes !== 'object' || Array.isArray(c.featureNotes)) c.featureNotes = {};
+    if (!state || typeof state !== 'object') {
+      delete c.featureNotes.__knowledgeGrowth;
+      return c;
+    }
+    const baseRaw = Number(state.baseLevel);
+    const applied = [];
+    const seen = new Set();
+    for (const entry of (Array.isArray(state.applied) ? state.applied : [])) {
+      if (!entry || typeof entry !== 'object') continue;
+      const level = Number(entry.level);
+      if (!Number.isInteger(level) || level < 1 || seen.has(level)) continue;
+      seen.add(level);
+      applied.push({ level, summary: typeof entry.summary === 'string' ? entry.summary : String(entry.summary ?? '') });
+    }
+    applied.sort((a, b) => a.level - b.level);
+    const out = {
+      cls: typeof state.cls === 'string' ? state.cls : '',
+      baseLevel: Number.isFinite(baseRaw) && baseRaw >= 1 ? Math.floor(baseRaw) : 1,
+      applied,
+    };
+    if (state.draft && typeof state.draft === 'object' && !Array.isArray(state.draft)) {
+      const draftLevel = Math.floor(Number(state.draft.level) || 0);
+      if (draftLevel >= 1) {
+        out.draft = {
+          level: draftLevel,
+          step1Done: state.draft.step1Done === true,
+          step2Done: state.draft.step2Done === true,
+          step3Done: state.draft.step3Done === true,
+          step1Name: typeof state.draft.step1Name === 'string' ? state.draft.step1Name : '',
+          step2Name: typeof state.draft.step2Name === 'string' ? state.draft.step2Name : '',
+          step3Name: typeof state.draft.step3Name === 'string' ? state.draft.step3Name : '',
+        };
+      }
+    }
+    c.featureNotes.__knowledgeGrowth = JSON.stringify(out);
+    return c;
+  }
+
+  /** 初始化/校正学识增长记账：不追溯旧角色、改职业重置、降级清理超过当前等级的记录。 */
+  function reconcileKnowledgeGrowth(c) {
+    if (!c || typeof c !== 'object') return c;
+    const clsName = c.profile && typeof c.profile.cls === 'string' ? c.profile.cls : '';
+    const currentLevel = Math.max(1, growthLevelOf(c.profile && c.profile.level));
+    let state = readKnowledgeGrowth(c);
+    if (!state) {
+      const inherited = Boolean(c.talentGrowth && c.talentGrowth.cls === clsName);
+      state = { cls: clsName, baseLevel: inherited ? currentLevel : 1, applied: [] };
+      writeKnowledgeGrowth(c, state);
+      return c;
+    }
+    let changed = false;
+    if (state.cls !== clsName) {
+      state = { cls: clsName, baseLevel: currentLevel, applied: [], draft: null };
+      changed = true;
+    } else {
+      const baseLevel = Math.max(1, Math.floor(Number(state.baseLevel) || 1));
+      if (state.baseLevel !== baseLevel) { state.baseLevel = baseLevel; changed = true; }
+      const filtered = state.applied.filter(entry => entry.level <= currentLevel);
+      if (filtered.length !== state.applied.length) { state.applied = filtered; changed = true; }
+      if (state.draft) {
+        const draftLevel = Math.floor(Number(state.draft.level) || 0);
+        const appliedLevels = new Set(state.applied.map(entry => entry.level));
+        if (draftLevel > currentLevel || draftLevel <= 0 || draftLevel <= state.baseLevel || appliedLevels.has(draftLevel)) {
+          delete state.draft;
+          changed = true;
+        }
+      }
+    }
+    if (changed) writeKnowledgeGrowth(c, state);
+    return c;
+  }
+
+  /** 当前最早未处理的学识增长等级；没有待选时返回 null。 */
+  function pendingKnowledgeGrowth(c) {
+    if (!c || typeof c !== 'object') return null;
+    const clsName = c.profile && typeof c.profile.cls === 'string' ? c.profile.cls : '';
+    const rule = CLASS_KNOWLEDGE_GROWTH_RULES[clsName];
+    if (!rule) return null;
+    const state = readKnowledgeGrowth(c);
+    if (!state || state.cls !== clsName) return null;
+    const currentLevel = Math.max(1, growthLevelOf(c.profile && c.profile.level));
+    const baseLevel = Math.max(1, Math.floor(Number(state.baseLevel) || 1));
+    if (currentLevel <= baseLevel) return null;
+    const applied = new Set((Array.isArray(state.applied) ? state.applied : []).map(entry => Number(entry.level)));
+    const pendingLevels = [];
+    for (let level = baseLevel + 1; level <= currentLevel; level += 1) {
+      if (!applied.has(level)) pendingLevels.push(level);
+    }
+    if (!pendingLevels.length) return null;
+    const nextLevel = pendingLevels[0];
+    const draft = state.draft && Number(state.draft.level) === nextLevel ? { ...state.draft } : null;
+    return { cls: state.cls, rule, nextLevel, pending: pendingLevels.length, draft };
+  }
+
+  function ensureKnowledgeGrowthDraft(state, level) {
+    if (!state) return null;
+    if (state.draft && Number(state.draft.level) === Number(level)) return state.draft;
+    state.draft = {
+      level,
+      step1Done: false,
+      step2Done: false,
+      step3Done: false,
+      step1Name: '',
+      step2Name: '',
+      step3Name: '',
+    };
+    return state.draft;
   }
 
   /** 生命值/精神力当前值：null = 未消耗、跟随当前上限；数值保留原始值，由派生按上限夹取。 */
@@ -2351,6 +2726,7 @@
       })) : [];
     }
     reconcileTalentGrowth(c);
+    reconcileKnowledgeGrowth(c);
     return c;
   }
 
@@ -3648,9 +4024,146 @@
       renderTalentChoiceReminder(),
       renderAttrBoostReminder(),
       renderFarewellReminder(),
+      renderKnowledgeGrowthReminder(),
       renderPassiveGrowthStrip(),
     ].filter(Boolean).join('');
     return html ? `<div class="growth-reminder-stack">${html}</div>` : '';
+  }
+
+  function knowledgeGrowthChoiceInfo(name, profGain, newMeta = 'Lv.1') {
+    const owned = findKnowledgeEntry(current, name);
+    if (owned) {
+      const lvRaw = parseKnowledgeLevelNum(owned.level);
+      const lv = lvRaw === null ? 1 : lvRaw;
+      const meta = `当前 Lv.${lv} (熟练度 ${fmt(owned.proficiency)}) → +${fmt(profGain)}`;
+      return {
+        owned: true,
+        html: `<span class="kg-choice-name">${esc(name)}</span><span class="kg-choice-meta">${esc(meta)}</span>`,
+        label: `${name} ${meta}`,
+      };
+    }
+    return {
+      owned: false,
+      html: `<span class="kg-choice-name">+ 习得 ${esc(name)}</span><span class="kg-choice-meta">${esc(newMeta)}</span>`,
+      label: `习得 ${name} ${newMeta}`,
+    };
+  }
+
+  function renderKnowledgeGrowthReminder() {
+    const status = pendingKnowledgeGrowth(current);
+    if (!status) return '';
+    const cls = CLASS_BY_NAME[status.cls] || null;
+    const rule = status.rule || CLASS_KNOWLEDGE_GROWTH_RULES[status.cls] || null;
+    if (!cls || !rule) return '';
+    const profGain = Number(rule.profGain) || 0;
+    const skipButton = `<button type="button" class="kg-skip-btn" data-action="skip-knowledge-growth">跳过本级（已手动记录）</button>`;
+    let body = '';
+    if (rule.mode === 'super') {
+      const draft = status.draft && Number(status.draft.level) === status.nextLevel
+        ? status.draft
+        : { level: status.nextLevel, step1Done: false, step2Done: false, step3Done: false, step1Name: '', step2Name: '', step3Name: '' };
+      const activeStep = !draft.step1Done ? 1 : (!draft.step2Done ? 2 : 3);
+      const pills = `<div class="kg-step-pills" role="group" aria-label="超级使用者学识增长三步">${[
+        { n: 1, done: Boolean(draft.step1Done), label: '① 本职 +50', name: draft.step1Name },
+        { n: 2, done: Boolean(draft.step2Done), label: '② 他职 +50', name: draft.step2Name },
+        { n: 3, done: Boolean(draft.step3Done), label: '③ 新学 1 项战职知识', name: draft.step3Name },
+      ].map(step => `<span class="kg-step-pill ${step.done ? 'is-done' : ''} ${activeStep === step.n ? 'is-active' : ''}">${step.done ? '✓ ' : ''}${esc(step.label)}${step.done && step.name ? ` · ${esc(step.name)}` : ''}</span>`).join('')}</div>`;
+      let stepHtml = '';
+      if (activeStep === 1) {
+        const ownList = Array.isArray(cls.knowledge) ? cls.knowledge : [];
+        const buttons = ownList.map(name => {
+          const info = knowledgeGrowthChoiceInfo(name, profGain, `Lv.1 · 新学 +${fmt(profGain)} 熟练度`);
+          return `<button type="button" class="kg-choice-btn ${info.owned ? 'is-owned' : ''}" data-action="choose-knowledge-growth" data-step="1" data-name="${esc(name)}" title="${esc(info.label)}">${info.html}</button>`;
+        }).join('');
+        stepHtml = `<div class="kg-step-copy"><strong>第 1 步 · 选择一个超级使用者专业知识</strong><span>已掌握 +${fmt(profGain)} 熟练度；未掌握则新学 Lv.1 并 +${fmt(profGain)} 熟练度。</span></div>${buttons ? `<div class="kg-choice-grid">${buttons}</div>` : `<p class="kg-empty-note">当前没有可选的超级使用者专业知识，可点击「跳过本级」。</p>`}`;
+      } else if (activeStep === 2) {
+        const groups = REF.classes
+          .filter(item => item && item.name && item.name !== status.cls && Array.isArray(item.knowledge) && item.knowledge.length)
+          .map(item => {
+            const buttons = item.knowledge.map(name => {
+              const info = knowledgeGrowthChoiceInfo(name, profGain, `Lv.1 · 新学 +${fmt(profGain)} 熟练度`);
+              return `<button type="button" class="kg-choice-btn ${info.owned ? 'is-owned' : ''}" data-action="choose-knowledge-growth" data-step="2" data-class="${esc(item.name)}" data-name="${esc(name)}" title="${esc(info.label)}">${info.html}</button>`;
+            }).join('');
+            return `<div class="kg-class-group"><div class="kg-class-group-title">${esc(item.name)}</div><div class="kg-choice-grid">${buttons}</div></div>`;
+          }).join('');
+        stepHtml = `<div class="kg-step-copy"><strong>第 2 步 · 选择一个其他战职的专业知识</strong><span>已掌握 +${fmt(profGain)} 熟练度；未掌握则新学 Lv.1 并 +${fmt(profGain)} 熟练度。</span></div>${groups ? `<div class="kg-class-groups">${groups}</div>` : `<p class="kg-empty-note">暂无可选的其他战职专业知识，可点击「跳过本级」。</p>`}`;
+      } else {
+        const groups = REF.classes
+          .filter(item => item && item.name && Array.isArray(item.knowledge) && item.knowledge.length)
+          .map(item => {
+            const buttons = item.knowledge.map(name => {
+              const owned = findKnowledgeEntry(current, name);
+              if (owned) {
+                const lvRaw = parseKnowledgeLevelNum(owned.level);
+                const lv = lvRaw === null ? 1 : lvRaw;
+                return `<button type="button" class="kg-choice-btn is-owned" data-action="choose-knowledge-growth" data-step="3" data-class="${esc(item.name)}" data-name="${esc(name)}" disabled><span class="kg-choice-name">${esc(name)}</span><span class="kg-choice-meta">已掌握 Lv.${esc(lv)}</span></button>`;
+              }
+              return `<button type="button" class="kg-choice-btn" data-action="choose-knowledge-growth" data-step="3" data-class="${esc(item.name)}" data-name="${esc(name)}"><span class="kg-choice-name">+ 习得 ${esc(name)}</span><span class="kg-choice-meta">Lv.1</span></button>`;
+            }).join('');
+            return `<div class="kg-class-group"><div class="kg-class-group-title">${esc(item.name)}</div><div class="kg-choice-grid">${buttons}</div></div>`;
+          }).join('');
+        stepHtml = `<div class="kg-step-copy"><strong>第 3 步 · 习得 1 个新的战职专业知识 Lv.1</strong><span>点击任意尚未掌握的战职知识，完成后自动记为 Lv.${status.nextLevel} 学识增长已完成。</span></div>${groups ? `<div class="kg-class-groups">${groups}</div>` : `<p class="kg-empty-note">所有战职知识都已掌握，可点击「跳过本级」。</p>`}`;
+      }
+      body = `<div class="kg-super-flow">${pills}${stepHtml}</div>`;
+    } else {
+      const knowledgeList = Array.isArray(cls.knowledge) ? cls.knowledge : [];
+      const buttons = knowledgeList.map(name => {
+        const info = knowledgeGrowthChoiceInfo(name, profGain, 'Lv.1');
+        return `<button type="button" class="kg-choice-btn ${info.owned ? 'is-owned' : ''}" data-action="choose-knowledge-growth" data-step="1" data-name="${esc(name)}" title="${esc(info.label)}">${info.html}</button>`;
+      }).join('');
+      body = `<div class="kg-choice-grid">${buttons || '<span class="kg-empty-note">本职业暂无专业知识条目，可点击「跳过本级」。</span>'}</div>`;
+    }
+    return `<section class="knowledge-growth-reminder" role="alert" aria-label="职业学识增长待选择">
+      <div class="kg-head">
+        <span class="tcr-icon kg-icon" aria-hidden="true">${icon('scroll')}</span>
+        <div class="tcr-copy">
+          <p class="tcr-kicker">LEVEL-UP KNOWLEDGE · Lv.${status.nextLevel} 学识增长</p>
+          <h2>${esc(`Lv.${status.nextLevel} 职业学识增长待选择（剩余 ${status.pending} 级）`)}</h2>
+          ${cls.knowledgeGuide ? `<p>${esc(cls.knowledgeGuide)}</p>` : ''}
+        </div>
+        ${skipButton}
+      </div>
+      <div class="kg-body">${body}</div>
+    </section>`;
+  }
+
+  function renderOriginKnowledgeCard(originMeta) {
+    const rule = parseOriginKnowledgeGuide(originMeta);
+    const head = `<div class="ref-note-head">${icon('flag')}故乡初始知识${originMeta ? ' · ' + esc(originMeta.name) : ''}</div>`;
+    if (!originMeta) {
+      return `<div class="ref-note">${head}<p>${esc(copyLine('A-23', 0))}</p></div>`;
+    }
+    const mode = rule.levelModes.includes(ui.originKnowledgeMode) ? ui.originKnowledgeMode : rule.defaultMode;
+    const defaults = Array.isArray(rule.defaults) ? rule.defaults : [];
+    const choices = Array.isArray(rule.choices) ? rule.choices : [];
+    const allDefaultsOwned = defaults.length > 0 && defaults.every(item => Boolean(findKnowledgeEntry(current, item.name)));
+    const defaultChips = defaults.map(item => {
+      const owned = findKnowledgeEntry(current, item.name);
+      return `<button type="button" class="knowledge-pick-chip is-origin-pick ${owned ? 'is-owned' : ''}" data-action="pick-origin-knowledge" data-name="${esc(item.name)}" title="${owned ? `已掌握「${esc(item.name)}」${esc(formatKnowledgeLevel(item.level))}` : `点击加入默认知识「${esc(item.name)}」${esc(formatKnowledgeLevel(item.level))}`}"><span class="knowledge-pick-name">${owned ? '✓ ' : ''}${esc(item.name)}</span><span class="knowledge-pick-meta">${esc(formatKnowledgeLevel(item.level))}</span></button>`;
+    }).join('');
+    const choiceChips = choices.map(name => {
+      const owned = findKnowledgeEntry(current, name);
+      const lvRaw = owned ? parseKnowledgeLevelNum(owned.level) : null;
+      const meta = owned ? formatKnowledgeLevel(lvRaw === null ? 1 : lvRaw) : '';
+      return `<button type="button" class="knowledge-pick-chip ${owned ? 'is-owned' : ''}" data-action="pick-origin-knowledge" data-name="${esc(name)}" title="${owned ? `按当前档位升级「${esc(name)}」` : `点击加入「${esc(name)}」`}"><span class="knowledge-pick-name">${owned ? '✓ ' : '+ '}${esc(name)}</span>${owned ? `<span class="knowledge-pick-meta">${esc(meta)}</span>` : ''}</button>`;
+    }).join('');
+    const modeBar = rule.levelModes.length > 1
+      ? `<div class="knowledge-mode-bar" role="group" aria-label="加入档位">${rule.levelModes.map(item => `<button type="button" class="knowledge-mode-pill ${item === mode ? 'is-active' : ''}" data-action="set-origin-knowledge-mode" data-mode="${esc(item)}" aria-pressed="${item === mode}">${esc(item)}</button>`).join('')}</div>`
+      : '';
+    const singleMode = rule.levelModes.length === 1 ? `<span class="knowledge-mode-single">加入档位：${esc(mode)}</span>` : '';
+    const defaultsBlock = defaults.length
+      ? `<div class="kg-origin-block"><button type="button" class="btn btn-soft btn-sm knowledge-default-all" data-action="apply-origin-default-knowledge" ${allDefaultsOwned ? 'disabled' : ''}>${allDefaultsOwned ? '默认知识已全部加入' : `一键加入默认初始知识（${defaults.length} 项）`}</button><div class="knowledge-pick-grid">${defaultChips}</div></div>`
+      : '';
+    const choicesBlock = (choices.length || rule.allowCustom)
+      ? `<div class="kg-origin-block">${modeBar}${singleMode}${choices.length ? `<div class="knowledge-pick-grid">${choiceChips}</div>` : ''}${rule.allowCustom ? `<div class="knowledge-custom-add"><input id="originCustomKnowledgeInput" class="input" type="text" placeholder="输入其他知识名称，按当前档位直接写入知识表" aria-label="自定义初始知识名称" maxlength="60" autocomplete="off"><button type="button" class="btn btn-soft btn-sm" data-action="add-origin-custom-knowledge">加入</button></div>` : ''}</div>`
+      : '';
+    const guideDetails = originMeta.guide
+      ? `<details class="kg-guide-details"><summary>规则原文 / 故乡初始知识说明</summary><p>${esc(originMeta.guide)}</p></details>`
+      : '';
+    const fallbackNote = !defaults.length && !choices.length && !rule.allowCustom
+      ? `<p>${esc(originMeta.guide || copyLine('A-23', 0))}</p>`
+      : '';
+    return `<div class="ref-note origin-knowledge-ref">${head}${guideDetails}${defaultsBlock}${choicesBlock}${fallbackNote}</div>`;
   }
 
   function renderKnowledgeLevel(value) { return esc(knowledgeLevelText(value)); }
@@ -3689,6 +4202,27 @@
       : '';
 
     const knowledgeCount = d.counts.knowledge;
+    const knowledgeGrowthReminder = renderKnowledgeGrowthReminder();
+    const originKnowledgeCard = renderOriginKnowledgeCard(originMeta);
+    const classKnowledgeView = cls
+      ? ((cls.name === '超级使用者' && CLASS_BY_NAME[ui.classKnowledgePick]) ? CLASS_BY_NAME[ui.classKnowledgePick] : cls)
+      : null;
+    const classKnowledgeViewRule = classKnowledgeView ? (CLASS_KNOWLEDGE_GROWTH_RULES[classKnowledgeView.name] || null) : null;
+    const classKnowledgeViewProfGain = classKnowledgeViewRule ? (Number(classKnowledgeViewRule.profGain) || 0) : 0;
+    const classKnowledgeButtons = classKnowledgeView && Array.isArray(classKnowledgeView.knowledge)
+      ? classKnowledgeView.knowledge.map(name => {
+        const owned = findKnowledgeEntry(c, name);
+        if (owned) {
+          const lvRaw = parseKnowledgeLevelNum(owned.level);
+          const lv = lvRaw === null ? 1 : lvRaw;
+          return `<button type="button" class="knowledge-pick-chip is-class-pick is-owned" data-action="pick-class-knowledge" data-class="${esc(classKnowledgeView.name)}" data-name="${esc(name)}" title="为「${esc(name)}」增加 ${fmt(classKnowledgeViewProfGain)} 点熟练度">${esc(name)} · ${esc(formatKnowledgeLevel(lv))} (${fmt(owned.proficiency)}) +${fmt(classKnowledgeViewProfGain)}</button>`;
+        }
+        return `<button type="button" class="knowledge-pick-chip is-class-pick" data-action="pick-class-knowledge" data-class="${esc(classKnowledgeView.name)}" data-name="${esc(name)}" title="习得「${esc(name)}」Lv.1">+ ${esc(name)} (Lv.1)</button>`;
+      }).join('')
+      : '';
+    const classKnowledgeSwitch = cls && cls.name === '超级使用者'
+      ? `<div class="knowledge-class-switch" role="group" aria-label="切换查看战职专业知识"><span class="knowledge-class-switch-label">查看战职</span>${REF.classes.map(item => `<button type="button" class="knowledge-class-pill ${classKnowledgeView && item.name === classKnowledgeView.name ? 'is-active' : ''}" data-action="switch-class-knowledge-view" data-class="${esc(item.name)}" aria-pressed="${Boolean(classKnowledgeView && item.name === classKnowledgeView.name)}">${esc(item.name)}</button>`).join('')}</div>`
+      : '';
     const knowledgeRows = c.knowledge.map((item, index) => `<tr>
       <td><input class="input" type="text" data-bind="knowledge.${index}.name" value="${esc(item.name)}" placeholder="${esc(copyLine('A-21', 0))}" aria-label="知识${index + 1}名称"></td>
       <td><input class="input input-level" type="text" data-bind="knowledge.${index}.level" value="${esc(item.level)}" placeholder="${esc(copyLine('A-21', 1))}" aria-label="知识${index + 1}等级"></td>
@@ -3742,12 +4276,13 @@
         </div>
 
         <section class="panel knowledge-section" id="knowledge">
+          ${knowledgeGrowthReminder ? `<div class="knowledge-growth-inline">${knowledgeGrowthReminder}</div>` : ''}
           <div class="panel-title-row"><div><p class="panel-kicker">KNOWLEDGE</p><h2 class="panel-title"><span class="title-icon">${icon('scroll')}</span>${esc(uiLabel('UI-ATTR-SEC-KNOWLEDGE', '知识'))} <span class="chip" data-live="count.knowledge">${knowledgeCount} 项</span></h2></div><button type="button" class="btn btn-soft btn-sm" data-action="add-knowledge">${icon('plus')}${esc(uiLabel('UI-ATTR-ADD-KNOWLEDGE', '添加知识'))}</button></div>
           <div class="knowledge-layout">
             <div>${knowledgeBody}</div>
             <aside class="knowledge-reference" aria-label="知识与天赋规则参考">
-              <div class="ref-note"><div class="ref-note-head">${icon('flag')}故乡初始知识${originMeta ? ' · ' + esc(originMeta.name) : ''}</div><p>${originMeta ? esc(originMeta.guide) : esc(copyLine('A-23', 0))}</p></div>
-              <div class="ref-note"><div class="ref-note-head">${icon('traits')}职业学识增长${cls ? ' · ' + esc(cls.name) : ''}</div><p>${cls ? esc(cls.knowledgeGuide) : esc(copyLine('A-23', 1))}</p>${cls ? `<div class="chips-row" style="margin-top:8px">${cls.knowledge.map(k => `<span class="chip">${esc(k)}</span>`).join('')}</div>` : ''}</div>
+              ${originKnowledgeCard}
+              <div class="ref-note class-growth-ref"><div class="ref-note-head">${icon('traits')}职业学识增长${cls ? ' · ' + esc(cls.name) : ''}</div><p>${cls ? esc(cls.knowledgeGuide) : esc(copyLine('A-23', 1))}</p>${classKnowledgeSwitch}${classKnowledgeButtons ? `<div class="knowledge-pick-grid is-class-grid">${classKnowledgeButtons}</div>` : ''}</div>
             </aside>
           </div>
         </section>
@@ -7789,6 +8324,8 @@
     boostSelectedAttrs: [],
     mobilePane: { skills: 'list', library: 'list', items: 'list' },
     attrMobileTab: 'special',
+    originKnowledgeMode: '',
+    classKnowledgePick: '',
     traitsMobileTab: 'auto',
     relationsMobileTab: 'allies',
     profileMobileTab: 'appearance',
@@ -8024,8 +8561,12 @@
   }
 
   function afterFieldChanged(target, bind) {
-    if (bind === 'profile.cls') ui.boostSelectedAttrs = [];
-    if (bind === 'profile.level' || bind === 'profile.cls') reconcileTalentGrowth(current);
+    if (bind === 'profile.cls') { ui.boostSelectedAttrs = []; ui.classKnowledgePick = ''; }
+    if (bind === 'profile.origin') ui.originKnowledgeMode = '';
+    if (bind === 'profile.level' || bind === 'profile.cls') {
+      reconcileTalentGrowth(current);
+      reconcileKnowledgeGrowth(current);
+    }
     markChanged();
     const vitalKind = ui.statEditor ? vitalKindOfEditor(ui.statEditor.kind) : null;
     const extraListKey = { hp: 'extraHp', sp: 'extraSp', qi: 'extraQi' }[vitalKind];
@@ -8351,10 +8892,13 @@
       commitField(target);
       if (bind === 'profile.cls') {
         ui.boostSelectedAttrs = [];
+        ui.classKnowledgePick = '';
         const allowed = REF.subclasses[current.profile.cls] || [];
         if (current.profile.subclass && !allowed.includes(current.profile.subclass)) current.profile.subclass = '';
         reconcileTalentGrowth(current);
+        reconcileKnowledgeGrowth(current);
       }
+      if (bind === 'profile.origin') ui.originKnowledgeMode = '';
       markChanged();
       renderRoute({ keepScroll: true, focusBind: bind });
       return;
@@ -9530,6 +10074,7 @@
       current.talentGrowth.choices = current.talentGrowth.choices.filter(entry => entry.level !== level);
       current.talentGrowth.choices.push({ level, attr });
       reconcileTalentGrowth(current);
+      reconcileKnowledgeGrowth(current);
       markChanged();
       renderRoute({ keepScroll: true });
       const remaining = pendingTalentGrowth(current);
@@ -9816,6 +10361,201 @@
       current.knowledge.splice(index, 1);
       markChanged();
       renderRoute({ keepScroll: true });
+      return;
+    }
+    if (action === 'set-origin-knowledge-mode') {
+      const rule = originRuleForCurrent();
+      const mode = String(element.dataset.mode || '');
+      if (!rule || !rule.levelModes.includes(mode)) return;
+      ui.originKnowledgeMode = mode;
+      renderRoute({ keepScroll: true });
+      return;
+    }
+    if (action === 'pick-origin-knowledge') {
+      const rule = originRuleForCurrent();
+      const name = String(element.dataset.name || '').trim();
+      if (!rule || !name) return;
+      const defaultEntry = rule.defaults.find(item => item.name === name);
+      const isChoice = rule.choices.includes(name);
+      if (!defaultEntry && !isChoice) return;
+      const modeToUse = defaultEntry ? formatKnowledgeLevel(defaultEntry.level) : selectedOriginKnowledgeMode(rule);
+      const result = upsertKnowledgeWithMode(current, name, modeToUse, { maxLevel: rule.maxLevel });
+      if (result.ok) {
+        markChanged();
+        renderRoute({ keepScroll: true });
+        toast(result.action === 'added' ? `已加入故乡初始知识「${name}」${result.level}` : `已将「${name}」更新为 ${result.level}`, 'success', 2800);
+      } else if (result.reason === 'max_level') {
+        toast(`「${name}」已达 ${formatKnowledgeLevel(rule.maxLevel)} 上限，不能继续提升。`, 'error', 3400);
+      } else if (result.reason === 'already_mastered') {
+        toast(`「${name}」已掌握（${result.level}）。`, 'success', 2400);
+      }
+      return;
+    }
+    if (action === 'apply-origin-default-knowledge') {
+      const rule = originRuleForCurrent();
+      if (!rule || !rule.defaults.length) return;
+      let changedCount = 0;
+      for (const item of rule.defaults) {
+        const result = upsertKnowledgeWithMode(current, item.name, formatKnowledgeLevel(item.level), { maxLevel: rule.maxLevel });
+        if (result.ok && (result.action === 'added' || result.action === 'updated')) changedCount += 1;
+      }
+      if (changedCount) {
+        markChanged();
+        renderRoute({ keepScroll: true });
+        toast(`已加入或补齐 ${changedCount} 项故乡默认初始知识。`, 'success', 3000);
+      } else {
+        toast('默认初始知识已全部加入。', 'success', 2400);
+      }
+      return;
+    }
+    if (action === 'add-origin-custom-knowledge') {
+      const rule = originRuleForCurrent();
+      if (!rule || !rule.allowCustom) return;
+      const input = $('#originCustomKnowledgeInput');
+      const name = String(input ? input.value : '').trim();
+      if (!name) { toast('请输入要加入的知识名称。', 'error', 2800); return; }
+      const mode = selectedOriginKnowledgeMode(rule);
+      const result = upsertKnowledgeWithMode(current, name, mode, { maxLevel: rule.maxLevel });
+      if (!result.ok) {
+        if (result.reason === 'max_level') toast(`「${name}」已达 ${formatKnowledgeLevel(rule.maxLevel)} 上限，不能继续提升。`, 'error', 3400);
+        else if (result.reason === 'already_mastered') toast(`「${name}」已掌握（${result.level}）。`, 'success', 2400);
+        return;
+      }
+      markChanged();
+      renderRoute({ keepScroll: true });
+      toast(result.action === 'added' ? `已加入故乡初始知识「${name}」${result.level}` : `已将「${name}」更新为 ${result.level}`, 'success', 2800);
+      requestAnimationFrame(() => { const next = $('#originCustomKnowledgeInput'); if (next) next.focus(); });
+      return;
+    }
+    if (action === 'pick-class-knowledge') {
+      const name = String(element.dataset.name || '').trim();
+      const clsName = current.profile && current.profile.cls;
+      let viewClsName = String(element.dataset.class || '');
+      if (!CLASS_BY_NAME[viewClsName]) {
+        viewClsName = clsName === '超级使用者'
+          ? (CLASS_BY_NAME[ui.classKnowledgePick] ? ui.classKnowledgePick : '超级使用者')
+          : String(clsName || '');
+      }
+      const viewCls = CLASS_BY_NAME[viewClsName];
+      if (!name || !viewCls || !Array.isArray(viewCls.knowledge) || !viewCls.knowledge.includes(name)) return;
+      const growthRule = CLASS_KNOWLEDGE_GROWTH_RULES[viewClsName];
+      if (!growthRule) return;
+      const profGain = Number(growthRule.profGain) || 0;
+      const result = addKnowledgeProficiency(current, name, profGain);
+      markChanged();
+      renderRoute({ keepScroll: true });
+      toast(knowledgeProficiencyToast(name, result, profGain), 'success', 3200);
+      return;
+    }
+    if (action === 'switch-class-knowledge-view') {
+      if (!current.profile || current.profile.cls !== '超级使用者') return;
+      const clsName = String(element.dataset.class || '');
+      if (!CLASS_BY_NAME[clsName]) return;
+      ui.classKnowledgePick = clsName;
+      renderRoute({ keepScroll: true });
+      return;
+    }
+    if (action === 'skip-knowledge-growth') {
+      const status = pendingKnowledgeGrowth(current);
+      if (!status) return;
+      const state = readKnowledgeGrowth(current);
+      if (!state) return;
+      state.applied = (Array.isArray(state.applied) ? state.applied : []).filter(entry => entry.level !== status.nextLevel);
+      state.applied.push({ level: status.nextLevel, summary: '已手动记录（跳过本级）' });
+      state.applied.sort((a, b) => a.level - b.level);
+      if (state.draft && Number(state.draft.level) === status.nextLevel) delete state.draft;
+      writeKnowledgeGrowth(current, state);
+      markChanged();
+      renderRoute({ keepScroll: true });
+      const remaining = pendingKnowledgeGrowth(current);
+      toast(`已跳过 Lv.${status.nextLevel} 职业学识增长（已手动记录）${remaining ? `；还剩 ${remaining.pending} 级待选择` : ''}`, 'success', 3200);
+      return;
+    }
+    if (action === 'choose-knowledge-growth') {
+      const status = pendingKnowledgeGrowth(current);
+      if (!status) return;
+      const rule = status.rule;
+      const cls = CLASS_BY_NAME[status.cls] || null;
+      if (!cls || !rule) return;
+      const name = String(element.dataset.name || '').trim();
+      if (!name) return;
+      const profGain = Number(rule.profGain) || 0;
+      const state = readKnowledgeGrowth(current);
+      if (!state) return;
+      if (rule.mode === 'super') {
+        const draft = ensureKnowledgeGrowthDraft(state, status.nextLevel);
+        const activeStep = !draft.step1Done ? 1 : (!draft.step2Done ? 2 : 3);
+        const requestedStep = Number(element.dataset.step) || activeStep;
+        if (requestedStep !== activeStep) return;
+        if (activeStep === 1) {
+          const ownList = Array.isArray(cls.knowledge) ? cls.knowledge : [];
+          if (!ownList.includes(name)) return;
+          if (!findKnowledgeEntry(current, name)) current.knowledge.push({ id: uid('knowledge'), name, level: 'Lv.1', proficiency: 0 });
+          const result = addKnowledgeProficiency(current, name, profGain);
+          draft.step1Done = true;
+          draft.step1Name = name;
+          state.draft = draft;
+          writeKnowledgeGrowth(current, state);
+          markChanged();
+          renderRoute({ keepScroll: true });
+          toast(`超级使用者第 1 步完成：${knowledgeProficiencyToast(name, result, profGain)}`, 'success', 3400);
+          return;
+        }
+        if (activeStep === 2) {
+          const otherNames = REF.classes
+            .filter(item => item && item.name && item.name !== status.cls && Array.isArray(item.knowledge))
+            .flatMap(item => item.knowledge);
+          if (!otherNames.includes(name)) return;
+          if (!findKnowledgeEntry(current, name)) current.knowledge.push({ id: uid('knowledge'), name, level: 'Lv.1', proficiency: 0 });
+          const result = addKnowledgeProficiency(current, name, profGain);
+          draft.step2Done = true;
+          draft.step2Name = name;
+          state.draft = draft;
+          writeKnowledgeGrowth(current, state);
+          markChanged();
+          renderRoute({ keepScroll: true });
+          toast(`超级使用者第 2 步完成：${knowledgeProficiencyToast(name, result, profGain)}`, 'success', 3400);
+          return;
+        }
+        const allNames = REF.classes
+          .filter(item => item && item.name && Array.isArray(item.knowledge))
+          .flatMap(item => item.knowledge);
+        if (!allNames.includes(name)) return;
+        if (findKnowledgeEntry(current, name)) {
+          toast(`「${name}」已掌握，请选择尚未掌握的战职知识。`, 'error', 3000);
+          return;
+        }
+        current.knowledge.push({ id: uid('knowledge'), name, level: 'Lv.1', proficiency: 0 });
+        draft.step3Done = true;
+        draft.step3Name = name;
+        const summary = `本职「${draft.step1Name}」+${fmt(profGain)} 熟练度；他职「${draft.step2Name}」+${fmt(profGain)} 熟练度；新学「${name}」Lv.1`;
+        state.applied = (Array.isArray(state.applied) ? state.applied : []).filter(entry => entry.level !== status.nextLevel);
+        state.applied.push({ level: status.nextLevel, summary });
+        state.applied.sort((a, b) => a.level - b.level);
+        delete state.draft;
+        writeKnowledgeGrowth(current, state);
+        markChanged();
+        renderRoute({ keepScroll: true });
+        const remaining = pendingKnowledgeGrowth(current);
+        toast(`Lv.${status.nextLevel} 职业学识增长已完成！${remaining ? `还剩 ${remaining.pending} 级待选择` : '全部完成'}`, 'success', 4200);
+        return;
+      }
+      const ownList = Array.isArray(cls.knowledge) ? cls.knowledge : [];
+      if (!ownList.includes(name)) return;
+      const result = addKnowledgeProficiency(current, name, profGain);
+      let summary;
+      if (result.learned) summary = `习得「${name}」Lv.1`;
+      else if (result.leveledUp) summary = `「${name}」+${fmt(profGain)} 熟练度，提升至 ${formatKnowledgeLevel(result.newLevel)}（剩余 ${fmt(result.proficiency)}）`;
+      else summary = `「${name}」+${fmt(profGain)} 熟练度（当前 ${fmt(result.proficiency)}）`;
+      state.applied = (Array.isArray(state.applied) ? state.applied : []).filter(entry => entry.level !== status.nextLevel);
+      state.applied.push({ level: status.nextLevel, summary });
+      state.applied.sort((a, b) => a.level - b.level);
+      if (state.draft && Number(state.draft.level) === status.nextLevel) delete state.draft;
+      writeKnowledgeGrowth(current, state);
+      markChanged();
+      renderRoute({ keepScroll: true });
+      const remaining = pendingKnowledgeGrowth(current);
+      toast(`Lv.${status.nextLevel} 职业学识增长已完成：${summary}${remaining ? `；还剩 ${remaining.pending} 级待选择` : '；全部完成'}`, 'success', remaining ? 4400 : 3600);
       return;
     }
 
@@ -13606,6 +14346,15 @@
       if (event.key === 'Enter' && !event.isComposing && event.target instanceof HTMLInputElement && event.target.id === 'itemNewColumnName') {
         event.preventDefault();
         const button = $('#itemDialog [data-action="add-item-column"]');
+        if (button) Promise.resolve(handleAction(button)).catch(error => {
+          console.error(error);
+          toast('操作没有完成：' + (error && error.message ? error.message : '未知错误'), 'error', 4200);
+        });
+        return;
+      }
+      if (event.key === 'Enter' && !event.isComposing && event.target instanceof HTMLInputElement && event.target.id === 'originCustomKnowledgeInput') {
+        event.preventDefault();
+        const button = $('[data-action="add-origin-custom-knowledge"]');
         if (button) Promise.resolve(handleAction(button)).catch(error => {
           console.error(error);
           toast('操作没有完成：' + (error && error.message ? error.message : '未知错误'), 'error', 4200);

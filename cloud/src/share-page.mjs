@@ -370,6 +370,7 @@ function traitViews(card) {
   for (const item of asArray(card.customTraits)) addTrait(item);
   for (const item of asArray(card.traits)) addTrait(item);
   for (const [name, value] of Object.entries(asObject(card.featureNotes))) {
+    if (String(name).startsWith('__')) continue;
     const body = displayValue(value).trim();
     if (name.trim() && body) {
       result.push({

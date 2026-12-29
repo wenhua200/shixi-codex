@@ -522,6 +522,7 @@ test('时隙卡册云端服务端到端', async (t) => {
         warehouse: [],
       },
       resources: [{ id: 'coin', name: '时空币', entries: [{ id: 'coin_1', label: '旅费', amount: 75 }] }],
+      featureNotes: { __knowledgeGrowth: '{"cls":"魔法师","baseLevel":1,"applied":[]}' },
     };
     const summary = {
       attributes: {
@@ -628,6 +629,7 @@ test('时隙卡册云端服务端到端', async (t) => {
     assert.ok(!page.text.includes('<script>alert(3)</script>'));
     assert.ok(page.text.includes('&lt;b&gt;测试&lt;/b&gt;'));
     assert.ok(page.text.includes('超凡 · D100'));
+    assert.ok(!page.text.includes('__knowledgeGrowth'));
     assert.ok(page.text.includes('时空币') && page.text.includes('75'));
     assert.ok(page.text.includes('火把&lt;script&gt;'));
     assert.ok(page.text.includes(avatarDataUrl));

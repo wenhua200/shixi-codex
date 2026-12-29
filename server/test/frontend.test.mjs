@@ -740,3 +740,46 @@ test('第二批 UI/UX 优化：手机底栏、物品更多菜单、概览快调�
   assert.equal(usages.length, 2, '第二批 UI/UX 优化不得改变 localStorage 调用数量');
   for (const usage of usages) assert.match(usage, /SERVER_ACTIVE_KEY/, 'localStorage 仍只用于记住上次选中的角色 ID');
 });
+
+test('属性成长知识系统：故乡初始知识可点击加入与职业学识升级增长', () => {
+  for (const marker of [
+    'parseOriginKnowledgeGuide',
+    'parseKnowledgeLevelNum',
+    'formatKnowledgeLevel',
+    'findKnowledgeEntry',
+    'upsertKnowledgeWithMode',
+    'addKnowledgeProficiency',
+    'CLASS_KNOWLEDGE_GROWTH_RULES',
+    'readKnowledgeGrowth',
+    'writeKnowledgeGrowth',
+    'reconcileKnowledgeGrowth',
+    'pendingKnowledgeGrowth',
+    'renderKnowledgeGrowthReminder',
+    '__knowledgeGrowth',
+    'apply-origin-default-knowledge',
+    'pick-origin-knowledge',
+    'add-origin-custom-knowledge',
+    'set-origin-knowledge-mode',
+    'pick-class-knowledge',
+    'switch-class-knowledge-view',
+    'choose-knowledge-growth',
+    'skip-knowledge-growth',
+  ]) {
+    assert.ok(appSource.includes(marker), 'src/app.js 缺少知识系统标记：' + marker);
+  }
+  for (const marker of [
+    '.knowledge-pick-grid',
+    '.knowledge-pick-chip',
+    '.knowledge-pick-chip.is-owned',
+    '.knowledge-mode-bar',
+    '.knowledge-custom-add',
+    '.knowledge-growth-reminder',
+    '.kg-step-pills',
+    '.kg-choice-grid',
+  ]) {
+    assert.ok(styles.includes(marker), 'src/styles.css 缺少知识系统样式：' + marker);
+  }
+  const usages = [...appSource.matchAll(/localStorage\.(?:getItem|setItem)\(([^)]*)\)/g)].map(match => match[0]);
+  assert.equal(usages.length, 2, '知识系统不得改变 localStorage 用法与调用次数');
+  for (const usage of usages) assert.match(usage, /SERVER_ACTIVE_KEY/, 'localStorage 仍只用于记住上次选中的角色 ID');
+});
