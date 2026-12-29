@@ -15,6 +15,9 @@
   const API_PREFIX = '/api/cloud/v1';
   const SHARE_CODE_RE = /^[ABCDEFGHJKLMNPQRSTUVWXYZ23456789]{6}$/;
   const REQUEST_TIMEOUT_MS = 20000;
+  const UPDATE_MANIFEST_PATH = '/updates/manifest.json';
+  const UPDATE_TIMEOUT_MS = 10000;
+  const INSTALLER_DISMISS_KEY = 'shixi-codex:dismissed-installer:v1';
 
   function getStorage() {
     try {
@@ -462,6 +465,119 @@
     return getBase() + '/p/' + encodeURIComponent(normalized);
   }
 
+  // ---------- Frontend updates (hotfix / installer) ----------
+
+  function getFetchImpl() {
+    if (typeof window !== 'undefined' && typeof window.fetch === 'function') return window.fetch.bind(window);
+    if (root && typeof root.fetch === 'function') return root.fetch.bind(root);
+    return null;
+  }
+
+  function parseVersionParts(value) {
+    const text = String(value === undefined || value === null ? '' : value).trim().replace(/^v/i, '');
+    const match = /^(\d+)(?:\.(\d+))?(?:\.(\d+))?(?:\+(\d+))?/.exec(text);
+    if (!match) return [0, 0, 0, 0];
+    return [Number(match[1]) || 0, Number(match[2]) || 0, Number(match[3]) || 0, Number(match[4]) || 0];
+  }
+
+  function compareVersions(a, b) {
+    const left = parseVersionParts(a);
+    const right = parseVersionParts(b);
+    for (let index = 0; index < 4; index += 1) {
+      if (left[index] > right[index]) return 1;
+      if (left[index] < right[index]) return -1;
+    }
+    return 0;
+  }
+
+  async function fetchWithTimeout(url, options, timeoutMs) {
+    const fetchImpl = getFetchImpl();
+    if (!fetchImpl) throw makeError('当前环境不支持网络请求，无法检查更新。', { code: 'network_error' });
+    const controller = typeof AbortController === 'function' ? new AbortController() : null;
+    const timer = controller ? setTimeout(() => { try { controller.abort(); } catch (error) { /* ignore */ } }, timeoutMs) : null;
+    try {
+      return await fetchImpl(url, { ...options, signal: controller ? controller.signal : undefined });
+    } catch (error) {
+      const aborted = Boolean(error && (error.name === 'AbortError' || error.code === 20));
+      throw makeError(aborted ? '更新服务响应超时，请稍后重试。' : '无法连接更新服务，请检查网络后重试。', {
+        code: aborted ? 'timeout' : 'network_error',
+      });
+    } finally {
+      if (timer) clearTimeout(timer);
+    }
+  }
+
+  async function fetchUpdateManifest() {
+    const url = getBase() + UPDATE_MANIFEST_PATH;
+    const response = await fetchWithTimeout(url, {
+      method: 'GET',
+      cache: 'no-store',
+      headers: { Accept: 'application/json' },
+    }, UPDATE_TIMEOUT_MS);
+    if (!response.ok) throw makeError('更新清单请求失败（HTTP ' + response.status + '）。', { status: response.status, code: 'update_http_error' });
+    let manifest;
+    try { manifest = await response.json(); } catch (error) { throw makeError('更新清单格式不正确。', { code: 'update_manifest_invalid' }); }
+    if (!manifest || typeof manifest !== 'object' || Array.isArray(manifest)) throw makeError('更新清单格式不正确。', { code: 'update_manifest_invalid' });
+    return manifest;
+  }
+
+  function resolveHotfixUrl(url) {
+    const raw = String(url === undefined || url === null ? '' : url).trim();
+    if (!raw) throw makeError('热更新下载地址为空。', { code: 'update_url_invalid' });
+    if (raw.startsWith('/updates/')) return raw;
+    let base;
+    try { base = new URL(getBase()); } catch (error) { throw makeError('云端基址配置不正确，无法下载热更新。', { code: 'update_url_invalid' }); }
+    let target;
+    try { target = new URL(raw, getBase() + '/'); } catch (error) { throw makeError('热更新下载地址不正确。', { code: 'update_url_invalid' }); }
+    if (target.protocol !== 'https:' && target.protocol !== 'http:') throw makeError('热更新下载地址协议不受支持。', { code: 'update_url_invalid' });
+    if (target.origin !== base.origin) throw makeError('热更新下载地址必须与云端清单同源。', { code: 'update_url_invalid' });
+    return target.href;
+  }
+
+  async function downloadHotfixHtml(url) {
+    const targetUrl = resolveHotfixUrl(url);
+    const response = await fetchWithTimeout(targetUrl, {
+      method: 'GET',
+      cache: 'no-store',
+      headers: { Accept: 'text/html' },
+    }, UPDATE_TIMEOUT_MS);
+    if (!response.ok) throw makeError('热更新下载失败（HTTP ' + response.status + '）。', { status: response.status, code: 'update_download_error' });
+    const buffer = await response.arrayBuffer();
+    const cryptoImpl = (typeof crypto !== 'undefined' && crypto && crypto.subtle && typeof crypto.subtle.digest === 'function')
+      ? crypto
+      : (root && root.crypto && root.crypto.subtle && typeof root.crypto.subtle.digest === 'function' ? root.crypto : null);
+    if (!cryptoImpl) throw makeError('当前环境不支持 SHA-256 校验，无法安装热更新。', { code: 'crypto_unavailable' });
+    const digest = await cryptoImpl.subtle.digest('SHA-256', buffer);
+    const bytes = new Uint8Array(digest);
+    let sha256 = '';
+    for (let index = 0; index < bytes.length; index += 1) sha256 += bytes[index].toString(16).padStart(2, '0');
+    const TextDecoderImpl = typeof TextDecoder !== 'undefined' ? TextDecoder : (root && root.TextDecoder);
+    if (typeof TextDecoderImpl !== 'function') throw makeError('当前环境不支持解码热更新文件。', { code: 'decoder_unavailable' });
+    const html = new TextDecoderImpl('utf-8').decode(buffer);
+    return { html, sha256, sizeBytes: buffer.byteLength };
+  }
+
+  function getDismissedInstallerVersion() {
+    const store = getStorage();
+    if (!store) return '';
+    try {
+      const raw = store.getItem(INSTALLER_DISMISS_KEY);
+      return typeof raw === 'string' ? raw.trim() : '';
+    } catch (error) {
+      return '';
+    }
+  }
+
+  function setDismissedInstallerVersion(version) {
+    const store = getStorage();
+    if (!store) return;
+    const value = String(version === undefined || version === null ? '' : version).trim();
+    try {
+      if (value) store.setItem(INSTALLER_DISMISS_KEY, value);
+      else store.removeItem(INSTALLER_DISMISS_KEY);
+    } catch (error) { /* preference is optional */ }
+  }
+
   const api = {
     DEFAULT_CLOUD_BASE,
     CLIENT_HEADER,
@@ -502,6 +618,11 @@
     getRememberedShare,
     rememberShare,
     forgetShare,
+    compareVersions,
+    fetchUpdateManifest,
+    downloadHotfixHtml,
+    getDismissedInstallerVersion,
+    setDismissedInstallerVersion,
   };
 
   if (typeof window !== 'undefined') window.SHIXI_CLOUD = api;

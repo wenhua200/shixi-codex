@@ -486,3 +486,53 @@ PL 的名字
 #### 2
 
 如果分享卡带有头像与立绘，会一并还原到新角色。
+
+## 版本与热更新
+
+- `UI-UPD-TITLE`：版本与热更新
+- `UI-UPD-EYEBROW`：ABOUT & UPDATES
+- `UI-UPD-BUTTON-TITLE`：查看版本与检查更新
+- `UI-UPD-CHECK`：立即检查更新
+- `UI-UPD-CHECKING`：正在检查更新…
+- `UI-UPD-RELOAD`：立即刷新生效
+- `UI-UPD-RELOADING`：正在刷新以应用新补丁…
+- `UI-UPD-RELOAD-FAILED`：当前环境无法自动刷新，请手动刷新页面后重试。
+- `UI-UPD-LATER`：稍后
+- `UI-UPD-DOWNLOAD`：前往下载
+- `UI-UPD-IGNORE`：忽略
+- `UI-UPD-IGNORED`：已忽略这个安装包版本
+- `UI-UPD-ROLLBACK`：回退到安装包内置版本（清除热更）
+- `UI-UPD-ROLLBACK-DONE`：已清除热更新，正在重新加载安装包内置版本…
+- `UI-UPD-ROLLBACK-UNAVAILABLE`：当前环境不支持清除热更新。
+- `UI-UPD-CLIENT-VERSION`：客户端版本
+- `UI-UPD-RUNTIME`：当前运行前端
+- `UI-UPD-HOTFIX-STATUS`：热更新状态
+- `UI-UPD-PLATFORM`：运行平台
+- `UI-UPD-NOTES-TITLE`：更新说明
+- `UI-UPD-NOTES-EMPTY`：检查更新后可在这里查看最新补丁与安装包的更新说明。
+- `UI-UPD-BANNER-HOTFIX`：新补丁已就绪
+- `UI-UPD-BANNER-INSTALLER`：发现新安装包
+- `UI-UPD-CHECK-FAILED`：检查更新失败：
+- `UI-UPD-CHECKING-BUSY`：正在检查更新，请稍候…
+- `UI-UPD-LATEST`：当前已是最新版本。
+- `UI-UPD-READY-NOTICE`：新补丁已就绪，刷新后生效。
+- `UI-UPD-INSTALLER-NOTICE`：发现新版本安装包，可前往下载页获取。
+- `UI-UPD-NO-HOTFIX`：未启用热更新
+- `UI-UPD-NO-HOTFIX-NOTE`：当前环境不支持热更新（以安装包内置版本运行）
+- `UI-UPD-FOOT-NOTE`：热更新安装包只包含前端资源，角色数据保存在本机后端。
+
+### UPD-01 更新检查说明
+
+更新检查只读取公开的版本清单，不会上传角色卡或账号信息。
+
+### UPD-02 热更新就绪说明
+
+新补丁已下载并通过校验，刷新页面即可生效；刷新前当前内容会自动保存。
+
+### UPD-03 安装包更新说明
+
+发现新的安装包版本，请前往发布页下载安装；本地角色数据不会受影响。
+
+### UPD-04 手动忽略说明
+
+选择忽略后，本次安装包版本不再重复提醒；仍可在「版本与热更新」中手动检查。

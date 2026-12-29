@@ -3674,6 +3674,91 @@ dialog.image-modal.image-modal-wide { width: min(900px, calc(100vw - 24px)); }
   .readonly-actions .btn, .readonly-owner-actions .btn { flex: 1 1 auto; }
   .party-grid { align-items: stretch; }
 }
+
+/* ==========================================================================
+   Version chip, update banner & hotfix management
+   ========================================================================== */
+
+.version-chip {
+  display: inline-flex; align-items: center; gap: 6px; margin-top: 10px; padding: 4px 10px;
+  color: rgba(234, 239, 221, .7); font-family: inherit; font-size: 10.5px; line-height: 1.5;
+  background: transparent; border: 1px solid rgba(255, 255, 255, .12); border-radius: 999px;
+  cursor: pointer; transition: color .15s, border-color .15s, background .15s;
+}
+.version-chip strong { color: var(--lime); font-family: var(--font-mono); font-weight: 600; }
+.version-chip:hover { color: #f7f5e8; border-color: rgba(189, 215, 116, .5); background: rgba(255, 255, 255, .06); }
+.version-chip:focus-visible { outline: 2px solid var(--lime); outline-offset: 2px; }
+
+.update-banner {
+  position: sticky; top: 72px; z-index: 35; padding: 0 36px;
+  background: linear-gradient(110deg, #f6f1df, #fbf8ec);
+  border-bottom: 1px solid var(--line);
+  box-shadow: 0 6px 18px rgba(20, 42, 36, .05);
+}
+.update-banner[hidden] { display: none; }
+.update-banner-inner { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; padding: 10px 0; }
+.update-banner-icon {
+  display: grid; place-items: center; width: 30px; height: 30px; flex: 0 0 auto;
+  color: var(--forest-deep); background: var(--lime-soft); border: 1px solid #d8e7ad; border-radius: 10px;
+}
+.update-banner-icon svg { width: 17px; height: 17px; }
+.update-banner-copy { display: flex; flex-direction: column; gap: 1px; min-width: 0; flex: 1 1 240px; }
+.update-banner-copy strong { color: var(--ink); font-size: 12.5px; font-weight: 800; }
+.update-banner-copy span { color: var(--ink-soft); font-size: 11.5px; line-height: 1.55; overflow-wrap: anywhere; }
+.update-banner-actions { display: flex; align-items: center; gap: 7px; flex-wrap: wrap; flex: 0 0 auto; }
+.update-banner-actions .btn { display: inline-flex; align-items: center; gap: 5px; text-decoration: none; }
+.update-banner-actions .btn svg { width: 14px; height: 14px; }
+
+.update-card { width: 100%; }
+.update-version-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 9px; margin-bottom: 13px; }
+.update-version-item {
+  display: flex; flex-direction: column; gap: 3px; padding: 10px 12px;
+  background: var(--surface-2); border: 1px solid var(--line-soft); border-radius: 12px;
+}
+.update-version-item small { color: var(--ink-soft); font-size: 10.5px; font-weight: 700; }
+.update-version-item strong { color: var(--ink); font-family: var(--font-mono); font-size: 13px; font-weight: 700; overflow-wrap: anywhere; }
+.update-notice {
+  display: flex; align-items: flex-start; gap: 7px; margin-bottom: 12px; padding: 9px 11px;
+  color: var(--ink-2); background: linear-gradient(110deg, #eef5e6, #fbf9f0);
+  border: 1px solid #d8e3c2; border-radius: 10px; font-size: 12px; line-height: 1.65;
+}
+.update-notice svg { width: 15px; height: 15px; flex: 0 0 auto; margin-top: 2px; color: var(--teal); }
+.update-notes { margin: 13px 0; padding: 13px 14px; background: linear-gradient(140deg, #fbf7ea, #fdfcf6); border: 1px solid var(--line-soft); border-radius: 14px; }
+.update-notes h3 { margin: 0 0 8px; color: var(--ink); font-family: var(--font-display); font-size: 14px; font-weight: 800; }
+.update-note-item + .update-note-item { margin-top: 9px; padding-top: 9px; border-top: 1px dashed var(--line); }
+.update-note-item strong { display: block; color: var(--teal); font-size: 11.5px; }
+.update-note-item p { margin: 3px 0 0; color: var(--ink-soft); font-size: 12px; line-height: 1.7; white-space: pre-line; overflow-wrap: anywhere; }
+.update-notes-empty { margin: 0; color: var(--muted); font-size: 12px; line-height: 1.7; }
+.update-actions { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin: 13px 0 4px; }
+.update-actions .btn { display: inline-flex; align-items: center; gap: 5px; text-decoration: none; }
+.update-actions .btn svg { width: 15px; height: 15px; }
+.update-actions .btn[disabled] { opacity: .55; cursor: default; }
+.update-rollback-btn { color: #8e4438; background: var(--rose-soft); border-color: #efc8bd; }
+.update-rollback-btn:hover { background: #f7dfd8; border-color: #e6b8ac; }
+.update-foot-note { display: inline-flex; align-items: center; gap: 5px; color: var(--ink-soft); font-size: 11.5px; }
+.update-foot-note svg { width: 14px; height: 14px; }
+
+@media (max-width: 1250px) {
+  .update-banner { padding: 0 27px; }
+}
+
+@media (max-width: 960px) {
+  .update-banner { padding: 0 24px; }
+}
+
+@media (max-width: 820px) {
+  .update-banner { top: 64px; padding: 0 17px; }
+  .update-version-grid { grid-template-columns: 1fr; }
+  .update-actions .btn { flex: 1 1 auto; justify-content: center; }
+}
+
+@media (max-width: 590px) {
+  .update-banner { padding: 0 13px; }
+  .update-banner-inner { gap: 9px; padding: 9px 0; }
+  .update-banner-actions { width: 100%; }
+  .update-banner-actions .btn { flex: 1 1 auto; justify-content: center; }
+  .update-foot-note { display: none; }
+}
 </style>
 </head>
 <body>
@@ -3743,6 +3828,7 @@ dialog.image-modal.image-modal-wide { width: min(900px, calc(100vw - 24px)); }
       <div class="sidebar-foot">
         <div class="save-chip" id="saveChip"><span class="save-dot"></span><span id="saveText">正在连接后端…</span></div>
         <div class="baseline-chip">本机后端 · 基准 <strong>1.3.0</strong></div>
+        <button type="button" class="version-chip" id="appVersionBtn" data-action="open-update-dialog" title="查看版本与检查更新">版本 <strong id="appVersionText">0.4.1</strong></button>
         <p class="sidebar-privacy" id="privacyNote" data-copy="UI-PRIVACY-NOTE">角色数据保存在本地，请注意备份。</p>
       </div>
     </aside>
@@ -3768,6 +3854,7 @@ dialog.image-modal.image-modal-wide { width: min(900px, calc(100vw - 24px)); }
           <button class="icon-btn" id="printBtn" data-copy-aria="UI-TOP-PRINT" data-copy-title="UI-TOP-PRINT" aria-label="打印当前页面" title="打印当前页面"><svg><use href="#i-printer"/></svg></button>
         </div>
       </header>
+      <div id="updateBanner" class="update-banner" role="status" hidden></div>
       <main id="main" class="main" tabindex="-1"></main>
     </div>
   </div>
@@ -8058,7 +8145,8 @@ window.TIME_SPACE_REFERENCE = {"baseline":"全时空领域空白角色卡正式�
   };
 });
 </script>
-  <script>window.SHIXI_UI_COPY = {"UI-ATTR-PAGE-EYEBROW":["ATTRIBUTES & GROWTH"],"UI-ATTR-PAGE-TITLE":["属性成长"],"UI-ATTR-CORE-OVERVIEW":["核心属性总览"],"UI-ATTR-BASIC-ARIA":["七项基础属性，点击编辑明细"],"UI-ATTR-TAB-SPECIAL":["特殊与自定义"],"UI-ATTR-TAB-KNOWLEDGE":["知识"],"UI-ATTR-TAB-REFERENCE":["规则参考"],"UI-ATTR-SEC-SPECIAL":["特殊属性"],"UI-ATTR-SEC-CUSTOM":["自定义属性"],"UI-ATTR-SEC-KNOWLEDGE":["知识"],"UI-ATTR-ADD-KNOWLEDGE":["添加知识"],"UI-ATTR-ADD-FIRST-KNOWLEDGE":["添加第一项知识"],"UI-ATTR-ADD-CUSTOM":["+ 添加自定义属性"],"UI-ATTR-ADD-CUSTOM-MORE":["还可添加 {数量} 项自定义属性"],"UI-ATTR-TALENT-CHOICE-KICKER":["LEVEL-UP CHOICE · 升级自选天赋"],"UI-ATTR-BOOST-KICKER":["MILESTONE BOOST · 属性提升"],"UI-ATTR-BOOST-HEADING":["Lv.{等级} 属性提升（额外天赋 +{点数}）"],"UI-ATTR-BOOST-CONFIRM":["确认应用 Lv.{等级} 属性提升"],"UI-ATTR-FAREWELL-KICKER":["TRANSCENDENCE · Lv.5"],"UI-ATTR-FAREWELL-HEADING":["Lv.5 告别平凡 · 并列最高属性选择"],"UI-ATTR-FAREWELL-HINT":["当前有多个并列最高属性，请选择其中 1 项作为超凡属性（+20 · D100）"],"UI-ATTR-PASSIVE-MINGJIN":["明劲"],"UI-ATTR-PASSIVE-XIUXING":["修行"],"UI-ATTR-QI-LABEL":["气 ·"],"UI-ATTR-DIALOG-EYEBROW":["ATTRIBUTE EDITOR · 属性明细"],"UI-ATTR-DIALOG-TITLE":["编辑「{属性}」"],"UI-ATTR-GROUP-TALENT":["天赋构成"],"UI-ATTR-GROUP-EXTRA":["属性增减项"],"UI-ATTR-ADD-TALENT":["添加天赋项"],"UI-ATTR-ADD-EXTRA":["添加属性增减项"],"UI-ATTR-RULE-SUMMARY":["这个职业如何提升天赋与属性？"],"UI-ATTR-TRANSCENDENT":["超凡属性（D100）"],"UI-ATTR-TRANSCENDENT-BTN":["设为超凡属性（告别平凡）"],"UI-ATTR-TRANSCENDENT-DONE":["当前为超凡属性（D100）"],"UI-ATTR-REMOVE-ROW":["移除这一项"],"UI-ATTR-STAT-ADJUST":["调整「{名称}」"],"UI-ATTR-STAT-EDIT-SOURCE":["编辑「{名称}」的来源"],"UI-ATTR-STAT-EDIT":["编辑「{名称}」"],"UI-ATTR-STAT-ADD-SOURCE":["添加来源项目"],"UI-ATTR-STAT-ADD-LIMIT-SOURCE":["添加上限来源"],"UI-ATTR-STAT-ADD-QI-SOURCE":["添加额外气上限来源"],"UI-ATTR-STAT-ADJUST-CURRENT":["调整当前值"],"UI-ATTR-STAT-FULL":["回满"],"UI-ATTR-STAT-QI-REST":["调息恢复 +1 点（每 2 小时）"],"A-01":["升级时天赋会按职业规则自动成长，生命值、精神力及2级起魔法师的智力按「当前 / 上限」记录。点击数值编辑明细。"],"A-02":["点击编辑{属性}：天赋构成与属性增减来源"],"A-03":["当前智力 / 智力上限；点此编辑上限来源；消耗与回复请用下方智力卡。"],"A-04":["支持数字与算式，还支持引用其他属性的数值！"],"A-05":["请输入名称"],"A-06":["请输入名称"],"A-07":["初始项目不可被移除"],"A-08":["升级时会自动计算，不可以手改。"],"A-09":["还没有天赋项，去投掷一个天赋数值吧！"],"A-10":["还没有属性增减项。"],"A-11":["引用已冻结于输入时，后续被引用数值的变化不影响这里。"],"A-12":["随被引用数值实时更新"],"A-13":["预览 · 回车或失焦后保存"],"A-14":["{职业公式说明} 点击调整当前值和上限来源。","选择职业后自动套用职业公式。"],"A-15":["点击调整智力当前值或者一键休息恢复：短休恢复已消耗的一半，长休回满。"],"A-16":["还有 {待选次数} 项自选天赋待选择 · 本次待选 Lv.{等级}"],"A-17":["七项属性每级各 +1；本次再选力量／敏捷／体质之一额外 +1。","七项属性每级各 +1；本次再选智力／意志／气质之一额外 +1。","七项属性每级各 +2；本次可再选一项属性额外 +1。","每级提升已自动计入；本次再选一项属性额外 +{点数}。"],"A-18":["点选一次确认一次，再继续选择余下次数。"],"A-19":["生命值上限不足支付技能代价：需 {代价}，可支付上限 {支付前上限}。请到「技能列表」检查契约代偿或铸造魂力。","精神力上限不足支付技能代价：需 {代价}，可支付上限 {支付前上限}。请到「技能列表」检查契约代偿或铸造魂力。"],"A-20":["点击数值编辑来源","7 项 · 可改名","点击改名","{来源数量} 个来源"],"A-21":["请输入知识名称\n请输入知识等级"],"A-22":["还没有知识记录。"],"A-23":["在基础档案选择故乡后，这里会显示故乡对应的可选初始知识。\n选择职业后显示该职业的学识增长数值与专业知识列表。"],"A-24":["天赋项同时计入天赋与总值；增减项只改总值。修改即时生效并同步保存。"],"A-25":["升级成长会自动计入天赋与总值；天赋值请谨慎手改，别把属性值提升当作天赋值提升哦。"],"A-26":["只增减属性总值，不影响天赋。属性变化都记在这里。可写算式，例如“实时敏捷*2”会跟随增加敏捷总值*2。"],"A-27":["还没选择职业。到「基础档案」选择职业后即可查看；升级时的天赋提升会自动加入。"],"A-28":["点击引用名名插入当前输入框","可以填入数字或算式，支持 + − * /、括号、小数，也可用 × ÷ 或 \\ 作除法。“实时”只修饰紧随其后的一个引用，如“实时敏捷*2 + 感知 + 等级”：敏捷、等级实时，感知在输入时冻结；未标“实时”的引用都是输入时定值，等级始终实时。定值行可点“重算定值引用”，实时行自动更新。","当前生命或精神力的当前值也支持算式，只结算一次并夹在 0 到上限之间。资源改名后旧实时引用会失效并暂用上次值，把算式改成新名字即可；重名会提示歧义。"],"A-29":["属性值","天赋值","目前上限","当前智力（魔法师专用）","智力上限（魔法师专用）","只会计算当前生效的技能；未装配、非本职或未装载都不会计入","角色等级（始终实时）"],"B-01":["输入数字或算式，按回车或移出焦点结算；＋／－ 每次调 1 点。"],"B-02":["当前值可消耗与回复，最多为{上限名称}；当前职业代价 −{代价} 已计入上限。"],"B-03":[""],"B-04":[""],"B-05":["一口气回满消耗，不要误触哦。"],"B-06":["短休：恢复已消耗的一半（向下取整）。"],"B-07":["2级起，魔法师的智力属性以「当前智力 / 智力上限」记录，类似于生命值与精神力。天赋与属性增减决定智力上限；这里的操作只改变可消耗的当前智力。"],"B-08":["{上限名称}由职业公式计算；上方数字始终是「当前{名称} / {上限名称}」。"],"B-09":["每项独立记录名称与数值，下方的合计就是角色卡上的「{属性名称}」。"],"B-10":["额外上限合计\n额外上限来源（正数增加上限，负数减少上限）","当前合计（所有来源之和）\n来源项目（正数增加，负数减少）"],"B-11":["还没有额外上限来源。"],"B-12":["还没有来源项，点击下方「添加来源项目」记下第一项。"],"B-13":["请输入名称","请输入名称"],"B-14":["将结算为 {结果} / {上限}（调整前 {当前}）","；原式算出 {原值}，超过上限 {上限}，将夹到上限并记回满值","；原式算出 {原值}，低于 0，将夹到 0"],"B-15":["已结算为 {结果} / {上限}；这是一次性调整。","（原式 {原值} 超过上限，已夹到上限并记回满值）","（原式 {原值} 低于 0，已夹到 0）"],"B-16":["记下资源收支"],"B-17":["正数记收入或获得，负数记支出或消耗。","全部收支之和"],"B-18":["请输入文本\n请输入数值"],"B-19":["这个资源还没有收入或支出，点击下方按钮记下第一笔吧。"],"B-20":["这里只会结算一次，不支持“实时”；可以写“当前”或直接引用属性、资源等数值。"],"B-21":["引用「{引用名}」已失效：找不到同名目标，暂用上次有效值；请修改本行算式。","引用「{引用名}」已失效：名称现指向其他数值，暂用上次有效值；请重新输入本行。","循环引用：{引用链}；暂用上次有效值，请移除循环依赖。"],"GR-01":["全属性各升各自当前天赋，再选 2 项不同属性天赋 +{点数} 并再升对应天赋，按照当前天赋快照结算。"],"GR-02":["达到 5 级：当前最高属性再提高 20，并成为超凡属性，此后检定改用 D100。"],"GR-03":["超凡属性（告别平凡）：相关检定不再投 D20，改用 D100。"],"GR-04":["明劲：1 级起自动生效。力量、敏捷、体质额外上升「武者等级的平方」，全能增伤与护甲各额外上升「武者等级」。","修行：1 级起自动生效。智力、意志、气质额外上升「异能者等级的平方」，全能减伤与精神增伤各额外上升「异能者等级」。"],"QI-01":["武者【气】：3 级起获得，基础上限等于武者等级，初始每 2 小时恢复 1 点。点击调整当前值和上限来源。"],"QI-02":["武者【气】3 级起启用。基础上限等于武者等级，初始每 2 小时恢复 1 点；可以在下方补充额外上限来源。"],"UI-CAT-SKILL-TITLE":["官方技能库"],"UI-CAT-SKILL-EYEBROW":["OFFICIAL CODEX · 在线技能表快照"],"UI-CAT-ITEM-TITLE":["官方物品库"],"UI-CAT-ITEM-EYEBROW":["OFFICIAL ITEMS · 在线物品表快照"],"UI-CAT-SKILL-ADD":["加入我的技能表"],"UI-CAT-SKILL-ADD-TITLE":["加入当前角色技能表"],"UI-CAT-SKILL-ADDED":["已在当前角色技能表"],"UI-CAT-SKILL-ADDED-TITLE":["已在当前角色技能表中"],"UI-CAT-ITEM-BACKPACK":["加入背包"],"UI-CAT-ITEM-WAREHOUSE":["存入仓库"],"UI-CAT-ITEM-OWNED":["已在「{角色名}」的{位置}"],"UI-CAT-CLEAR-FILTER":["清除搜索与筛选"],"UI-CAT-RELOAD-SKILL":["重新读取"],"UI-CAT-REFRESH-SKILL":["刷新技能库"],"UI-CAT-RELOAD-ITEM":["重新读取"],"UI-CAT-REFRESH-ITEM":["刷新物品库"],"UI-CAT-ERROR-SKILL":["暂时读不到官方技能库"],"UI-CAT-READING-SKILL":["正在读取官方技能库…"],"UI-CAT-ERROR-ITEM":["暂时读不到官方物品库"],"UI-CAT-READING-ITEM":["正在读取官方物品库…"],"UI-CAT-FILTER-ALL-SKILLS":["全部职业"],"UI-CAT-FILTER-ALL-ITEMS":["全部物品"],"UI-CAT-FILTER-ALL-PRICES":["全部价格"],"UI-CAT-FILTER-LEGACY":["旧时代待议"],"UI-CAT-FILTER-NON-MONETARY":["非卖品"],"UI-CAT-FILTER-CATEGORY":["分类"],"UI-CAT-FILTER-PRICE":["价格"],"UI-CAT-SYNC-CLOUD":["从云端同步"],"UI-CAT-SYNC-CLOUD-TITLE":["从云端同步官方目录"],"UI-WS-TITLE":["创意工坊"],"UI-WS-EYEBROW":["CREATIVE WORKSHOP · 玩家创意工坊"],"UI-WS-PUBLISH":["发布新作品"],"UI-WS-FILTER-ALL":["全部"],"UI-WS-FILTER-SKILL":["技能"],"UI-WS-FILTER-ITEM":["物品"],"UI-WS-FILTER-FORMAT":["物品格式"],"UI-WS-FILTER-MINE":["我发布的"],"UI-WS-FILTER-PROFESSION-ALL":["全部职业"],"UI-WS-SEARCH-PLACEHOLDER":["搜索作品标题、作者、标签或简介…"],"UI-WS-RELOAD":["刷新工坊"],"UI-WS-ADD-SKILL":["加入当前角色技能表"],"UI-WS-ADD-BACKPACK":["加入背包"],"UI-WS-ADD-WAREHOUSE":["存入仓库"],"UI-WS-ADD-FORMAT":["加入我的物品格式"],"UI-WS-EDIT":["编辑"],"UI-WS-DELETE":["删除"],"UI-WS-DETAIL":["查看详情"],"UI-WS-COLLAPSE":["收起详情"],"UI-WS-EMPTY":["工坊里还没有作品，来发布第一件吧。"],"UI-WS-NO-MATCH":["没有找到匹配的作品，换个关键词或筛选试试。"],"UI-WS-READING":["正在读取创意工坊…"],"UI-WS-ERROR":["暂时读不到创意工坊"],"UI-WS-KIND-SKILL":["技能"],"UI-WS-KIND-ITEM":["物品"],"UI-WS-KIND-FORMAT":["物品格式"],"UI-ROSTER-TITLE":["角色一览"],"UI-ROSTER-EYEBROW":["CLOUD ROSTER · 云端角色广场"],"UI-ROSTER-TAB-SHARES":["云端角色卡"],"UI-ROSTER-SEARCH-PLACEHOLDER":["搜索角色名、作者、职业或简介…"],"UI-ROSTER-PROFESSION-LABEL":["职业"],"UI-ROSTER-FILTER-PROFESSION-ALL":["全部职业"],"UI-ROSTER-TOGGLE-MINE":["只看我上传的"],"UI-ROSTER-RELOAD":["刷新角色一览"],"UI-ROSTER-READING":["正在读取角色一览…"],"UI-ROSTER-EMPTY":["云端角色广场还没有公开的角色卡。"],"UI-ROSTER-NO-MATCH":["没有找到匹配的云端角色，换个关键词或筛选试试。"],"UI-ROSTER-ERROR":["暂时读不到角色一览"],"UI-ROSTER-OWNER-BADGE":["我上传的"],"UI-ROSTER-VIEW":["查看只读角色卡"],"UI-ROSTER-VIEWS":["浏览 {数量}"],"UI-ROSTER-GOTO":["前往角色一览"],"UI-ROSTER-LOGIN-HINT":["登录后可以只看自己上传的云端角色卡。"],"UI-ROSTER-DETAIL-TITLE":["只读角色卡"],"UI-ROSTER-READONLY-TAG":["只读"],"UI-ROSTER-NOT-OWNER-NOTE":["只读浏览 · 仅上传者可修改"],"UI-ROSTER-COPY-LINK":["复制分享链接"],"UI-ROSTER-OPEN-WEB":["打开网页版"],"UI-ROSTER-IMPORT-LOCAL":["导入为本地副本"],"UI-ROSTER-ADD-TO-PARTY":["加入小队"],"UI-ROSTER-OVERWRITE":["用当前本地角色覆盖更新此卡"],"UI-ROSTER-DELETE":["撤回删除此云端卡"],"UI-ROSTER-SECTION-VITALS":["生命、精神与防御"],"UI-ROSTER-SECTION-ATTRS":["六维属性"],"UI-ROSTER-SECTION-SKILLS":["技能列表"],"UI-ROSTER-SECTION-TRAITS":["特性"],"UI-ROSTER-SECTION-INVENTORY":["行囊与时空币"],"UI-ROSTER-SECTION-GALLERY":["立绘"],"UI-ROSTER-ARMOR":["护甲"],"UI-ROSTER-DODGE":["闪避"],"UI-ROSTER-COIN":["时空币"],"UI-ROSTER-TRANSCENDENT":["超凡 · D100"],"UI-ROSTER-SKILLS-SHORT":["技能"],"UI-ROSTER-UNEQUIPPED":["未装配"],"UI-ROSTER-NO-SKILLS":["还没有技能。"],"UI-ROSTER-NO-TRAITS":["还没有特性。"],"UI-ROSTER-NO-INVENTORY":["行囊是空的。"],"UI-ROSTER-CLICK-PREVIEW":["点击预览立绘"],"UI-ROSTER-PREVIEW-CLOSE":["收起预览"],"UI-PARTY-TAB-TITLE":["跑团小队（GM 视图）"],"UI-PARTY-SEARCH-PLACEHOLDER":["搜索小队名、GM、简介或小队码…"],"UI-PARTY-TOGGLE-MINE":["只看我创建的"],"UI-PARTY-CREATE":["新建小队"],"UI-PARTY-OPEN-CODE":["按小队码打开"],"UI-PARTY-OPEN-CODE-PLACEHOLDER":["输入小队码或链接"],"UI-PARTY-RELOAD":["刷新小队列表"],"UI-PARTY-READING":["正在读取跑团小队…"],"UI-PARTY-EMPTY":["还没有跑团小队，创建第一支小队吧。"],"UI-PARTY-NO-MATCH":["没有找到匹配的小队，换个关键词或筛选试试。"],"UI-PARTY-ERROR":["暂时读不到跑团小队"],"UI-PARTY-EMPTY-MEMBERS-SHORT":["还没有成员"],"UI-PARTY-MEMBER-COUNT":["{数量} 名成员"],"UI-PARTY-OPEN-GM":["进入 GM 视图"],"UI-PARTY-LOGIN-HINT":["登录后可以只看自己创建的跑团小队。"],"UI-PARTY-BACK":["← 返回小队列表"],"UI-PARTY-COPY-GM-LINK":["复制 GM 网页链接"],"UI-PARTY-REFRESH":["刷新小队"],"UI-PARTY-ADD-MEMBER":["添加角色入队"],"UI-PARTY-EDIT":["编辑小队"],"UI-PARTY-DELETE":["解散小队"],"UI-PARTY-REMOVE-MEMBER":["移出小队"],"UI-PARTY-VIEW-FULL":["查看只读完整卡"],"UI-PARTY-EMPTY-MEMBERS":["还没有成员，添加角色入队后即可并排查看。"],"UI-PARTY-NOT-OWNER-HINT":["非创建者只能添加自己上传的角色或填写角色分享码，且只能移除自己添加的角色。"],"UI-PARTY-DASHBOARD-TITLE":["GM 并排仪表盘"],"UI-PARTY-FORM-CREATE-TITLE":["新建跑团小队"],"UI-PARTY-FORM-EDIT-TITLE":["编辑小队信息"],"UI-PARTY-NAME":["小队名称"],"UI-PARTY-GM-NAME":["GM 署名"],"UI-PARTY-DESC":["小队简介"],"UI-PARTY-SUBMIT-CREATE":["创建小队"],"UI-PARTY-SUBMIT-EDIT":["保存小队信息"],"UI-PARTY-MEMBER-FORM-TITLE":["添加角色入队"],"UI-PARTY-PICK-CARD":["从云端角色一览选择"],"UI-PARTY-PICK-PLACEHOLDER":["选择一张云端角色卡"],"UI-PARTY-PICK-OWN":["我上传的云端角色"],"UI-PARTY-PICK-PUBLIC":["云端角色一览"],"UI-PARTY-PICK-EMPTY":["暂无可选的云端角色，请直接手输分享码。"],"UI-PARTY-MANUAL-CODE":["或手输 6 位分享码"],"UI-PARTY-ROLE-NOTE":["定位备注"],"UI-PARTY-ROLE-NOTE-PLACEHOLDER":["如：前排、侦察、辅助"],"UI-PARTY-SUBMIT-MEMBER":["确认入队"],"UI-PARTY-JOIN-TITLE":["把角色卡加入小队"],"UI-PARTY-JOIN-PARTY-CODE":["小队码或小队链接"],"UI-PARTY-CARD-CODE":["角色分享码"],"UI-PARTY-JOIN-SUBMIT":["确认加入小队"],"SK-01":["来自腾讯文档《技能列表》的只读目录，各职业按原表栏目分项显示。点「加入我的技能表」会复制为当前角色可自由编辑的条目"],"SK-02":["搜索技能名、职业、类型或栏目内容…\n可搜索名称、职业、特征及全部栏目正文；多个关键词需同时命中，会缩小匹配范围。\n官方技能库暂无内容：已连接，但还没有同步技能表。\n没有找到匹配的官方技能。试试更短的关键词，或切换到其他职业。\n来源：《技能列表》· {来源子表} · 第 {行号} 行；各栏目按原表分项显示。\n加入后会在「{角色名}」技能表中生成可编辑的{技能类型}副本，各栏目分开保存；原表以后更新不会改动已加入内容。\n这项技能还没有填写栏目内容。\n当前栏位已满，已加入但暂未装配，可在技能列表自行装配。"],"IT-01":["来自腾讯文档《物品列表》的只读目录。可按分类、价格状态或关键词查找，并加入角色背包或仓库。"],"IT-02":["搜索物品名、类型、效果或价格状态…\n可搜索名称、类型、效果、价格状态，也支持子表、品质与说明文字；多个关键词需同时命中。\n官方物品库暂无内容：已连接，但还没有同步物品表。\n没有找到匹配的官方物品。试试更短的关键词，或更换子表、价格状态筛选。\n原表修改后需重新生成并同步快照；价格仅供参考，不参与自动扣账。\n来源：《物品列表》· {来源子表} · 第 {行号} 行；标价取自「售价」{原单元格}。\n加入后成为「{角色名}」在行囊账本中的可编辑副本，保留官方来源标记；不会自动扣时空币或改账本余额。"],"IT-03":["旧时代遗留标价（当时购买力约合 10 元，现约合 100 元）。是否按约 ×10 调整及新价格，待作者旗子日后商议；"],"IT-04":["原表将物品标为非卖品、不可交易；标价只是风味文本。（）"],"WS-01":["玩家创意工坊：浏览、检索并一键加入其他玩家发布的技能、物品与自定义物品格式；也可以从自己的技能、行囊物品或物品格式一键发布，并随时编辑或撤回。"],"WS-02":["发布需要登录云端账号。发布后的作品会记录作者昵称与更新时间；编辑不会改变其他玩家已经加入的内容，撤回后作品将从工坊下架。"],"CLOUD-04":["从云端拉取最新的官方技能与物品目录并写入本机后端；离线或网络不可用时仍可继续使用本机已同步的目录。"],"ROST-01":["云端角色广场汇总玩家上传的只读角色卡。可按角色名、作者、职业或简介检索；默认所有人只读浏览，只有上传者本人可以覆盖更新或撤回删除自己的云端角色卡。"],"ROST-02":["只读角色卡会根据分享内容即时计算生命、精神、气、属性、护甲与技能，不会改动你的本地角色，也不会自动保存任何修改。","「导入为本地副本」会在本机新建一张可编辑的角色卡；「加入小队」用于把这张卡放进你创建或参与的跑团小队，供 GM 并排查看。"],"ROST-03":["跑团小队把同一场团的云端角色卡聚合在一起。可以搜索队名、GM、简介或小队码，新建自己的小队，或输入 6 位小队码 / 小队网页链接直接进入 GM 视图。"],"ROST-04":["在小队详情中填写 6 位小队码与这张角色卡的定位备注，即可把角色卡加入小队；若从小队内添加成员，也可以直接从云端角色一览选择自己上传的云端角色卡，或手输分享码。","小队创建者可以编辑小队信息、解散小队并移除任意成员；其他参与者只能添加自己上传的角色，且只能移除自己添加的成员。解散小队不会删除任何云端角色卡。"],"UI-INV-PAGE-TITLE":["行囊账本"],"UI-INV-PAGE-EYEBROW":["INVENTORY & LEDGER"],"UI-INV-STARTER-BUTTON":["初始物品提醒"],"UI-INV-BROWSE-ITEMS":["浏览官方物品库"],"UI-INV-STARTER-BANNER":["建卡初始物品提醒"],"UI-INV-STARTER-TITLE":["初始物品领取提醒"],"UI-INV-STARTER-EXPAND":["展开领取"],"UI-INV-STARTER-DISMISS":["不再提示"],"UI-INV-STARTER-DISMISSED":["我已领完 · 不再提示"],"UI-INV-STARTER-COLLAPSE":["收起"],"UI-INV-STARTER-GO-PROFILE":["去基础档案选择职业"],"UI-INV-STARTER-CLAIM":["一键放入背包"],"UI-INV-STARTER-CLAIMED":["已放入背包"],"UI-INV-STARTER-MARK":["标记已领"],"UI-INV-STARTER-UNMARK":["取消标记"],"UI-INV-TAB-BOTH":["背包与仓库"],"UI-INV-TAB-BACKPACK":["背包"],"UI-INV-TAB-WAREHOUSE":["仓库"],"UI-INV-TAB-LEDGER":["账本与资源"],"UI-INV-TAB-LEDGER-MOBILE":["账本资源"],"UI-INV-SEC-RESOURCES":["时空币与幕间资源"],"UI-INV-ADD-RESOURCE":["添加自定义资源"],"UI-INV-LEDGER-RECORD":["记一笔"],"UI-INV-LEDGER-ALL":["全部账本"],"UI-INV-INCOME":["收入"],"UI-INV-EXPENSE":["支出"],"UI-INV-LEDGER-ADD":["添加一笔流水"],"UI-INV-LEDGER-BALANCE":["当前余额"],"UI-INV-LEDGER-DETAIL":["流水明细"],"UI-INV-MANAGE-FORMATS":["管理格式"],"UI-INV-PASTE-RAW":["粘贴原文"],"UI-INV-ADD-ITEM":["添加物品"],"UI-INV-ADD-FIRST-ITEM":["添加第一件物品"],"UI-INV-PANEL-BACKPACK":["背包"],"UI-INV-PANEL-WAREHOUSE":["仓库"],"UI-INV-CORE-GEAR":["职业核心装备"],"UI-INV-FORMAT-LABEL":["物品模板"],"UI-INV-FORMAT-TITLE":["物品格式管理"],"UI-INV-FORMAT-EYEBROW":["ITEM FORMATS · 自定义物品格式"],"UI-INV-FORMAT-BUILTIN":["内置标准格式"],"UI-INV-FORMAT-CUSTOM":["我的自定义格式"],"UI-INV-FORMAT-NEW":["新建自定义格式"],"UI-INV-FORMAT-ADD-FIELD":["添加默认栏目"],"UI-INV-FORMAT-CLOSE-ARIA":["关闭格式管理"],"UI-INV-ITEM-EDIT-TITLE":["编辑物品"],"UI-INV-ITEM-EDIT-EYEBROW":["ITEM EDITOR · 物品编辑"],"UI-INV-ITEM-PARSE-LINK":["粘贴原文解析"],"UI-INV-ITEM-CLOSE-ARIA":["关闭物品编辑"],"UI-INV-ITEM-ADD-COLUMN":["添加自定义栏目"],"UI-INV-ITEM-SAVE-FORMAT":["将当前栏目存为自定义模板"],"UI-INV-ITEM-MISSING":["物品已不存在"],"UI-INV-ITEM-MISSING-DESC":["这件物品可能已删除或移动。"],"UI-INV-ITEM-MISSING-FOOT":["请关闭弹窗后重试"],"UI-INV-ITEM-SAVED-NOTE":["即时保存到角色卡"],"UI-INV-MOVE-BACKPACK":["移至背包"],"UI-INV-MOVE-WAREHOUSE":["移至仓库"],"UI-INV-PARSE-TITLE-CREATE":["粘贴物品原文，解析成物品栏目"],"UI-INV-PARSE-TITLE-APPLY":["粘贴原文，重新解析这项物品"],"UI-INV-PARSE-BTN":["解析原文并预览"],"UI-INV-REPARSE-BTN":["重新解析原文"],"UI-INV-PARSE-CREATE":["确认放入{位置}"],"UI-INV-PARSE-OVERWRITE":["确认覆盖当前物品"],"UI-INV-PARSE-CLOSE-ARIA":["关闭物品原文解析"],"UI-REL-PAGE-TITLE":["人际关系"],"UI-REL-PAGE-EYEBROW":["CONNECTIONS"],"UI-REL-TAB-ALLIES":["人脉"],"UI-REL-TAB-GRUDGES":["怨缠"],"UI-REL-SEC-ALLIES":["人脉"],"UI-REL-SEC-GRUDGES":["怨缠"],"UI-REL-ADD-ALLIES":["添加人脉"],"UI-REL-ADD-GRUDGES":["添加怨缠"],"UI-REL-EMPTY-ALLIES":["人脉名单还是空的"],"UI-REL-EMPTY-GRUDGES":["暂无怨缠"],"UI-REL-FIRST":["写下第一段关系"],"INV-01":["时空币与幕间资源按账本流水自动汇总：正数记收入，负数记支出。\n点任意资源底部打开账本，余额会自动写回本页与概览。\n背包随身携带，仓库留存在据点；两处物品的名称与说明都可直接修改。"],"INV-02":["背包还是空的。把随身携带的武器、防具、消耗品与奇物放在这里。\n仓库还是空的。把暂不携带的物品放在这里。"],"INV-03":["物品名称\n品质、类型、效果、数量……\n给这项资源起个名字（最多 16 字）"],"INV-04":["来自官方物品库的角色副本，可在这里自由编辑。"],"REL-01":["把同行者与对手都留在卡册里。每段关系都可以写下姓名、关系与概述。\n人脉：同行者、朋友与欠下的人情。还没有人脉；记下旅途中认识的人、你们的关系。\n怨缠：尚未了结的恩怨与执念。有些相遇并非善缘，记下敌人、债主或未解的因果留在这里。"],"REL-02":["姓名或称呼\n与你的关系（如：盟友、宿敌）\n身份、与你的关系、发生过什么…\n对方是谁、为何结怨、目前的态度…"],"INV-10":["根据职业与特性指引，从规则书 1.1 的初始物品清单中领取开局物品；已领取的条目会记在这里，不会重复发放。"],"INV-11":["按当前物品格式分栏填写名称、品质、类型、数量与专属栏目；旧版物品的整段说明会完整保留。","可使用 8 套内置标准格式，或保存自己的栏目格式（最多 30 栏）；切换格式时会保留已填写的栏目，不会丢失内容。"],"INV-12":["此处与职业核心的随身装备双向同步：在背包修改后会写回职业核心，在职业核心修改后也会同步到这里。"],"INV-13":["粘贴一条完整的物品原文，会自动识别模板并拆分栏目；支持官方物品格式，也支持自创栏名。预览里只会列出本次解析出内容的栏目，确认前可以再改选模板或补填。","没有显式「效果」标签时，简介后面的动作或特性段落会暂归入「效果」；个别无法识别的正文会保留在效果或简介里并给出提示，不会丢弃文字。"],"UI-APP-TITLE":["时隙卡册 · 全时空领域角色卡"],"UI-BRAND-NAME":["时隙卡册"],"UI-BRAND-SUB":["SPACETIME CODEX"],"UI-SIDEBAR-CAPTION":["全时空领域 · 独立角色卡"],"UI-CRUMBS-ROOT":["我的角色卡"],"UI-PRIVACY-NOTE":["角色数据保存在本地，请注意备份。"],"UI-NAV-OVERVIEW":["概览"],"UI-NAV-PROFILE":["基础档案"],"UI-NAV-ATTRIBUTES":["属性成长"],"UI-NAV-SKILLS":["技能列表"],"UI-NAV-LIBRARY":["官方技能库"],"UI-NAV-ITEMS":["官方物品库"],"UI-NAV-WORKSHOP":["创意工坊"],"UI-NAV-ROSTER":["角色一览"],"UI-NAV-TRAITS":["特性能力"],"UI-NAV-INVENTORY":["行囊账本"],"UI-NAV-RELATIONS":["人际关系"],"UI-TOP-OPEN-NAV":["打开导航"],"UI-TOP-MANAGE-CHAR":["管理角色"],"UI-TOP-IMPORT":["导入角色备份"],"UI-TOP-IMPORT-TITLE":["导入角色备份 (JSON)"],"UI-TOP-EXPORT":["导出当前角色备份"],"UI-TOP-EXPORT-TITLE":["导出当前角色备份 (JSON)"],"UI-TOP-PRINT":["打印当前页面"],"UI-TOP-CLOUD-ACCOUNT":["云端账号"],"UI-TOP-CLOUD-SHARE":["云端分享"],"UI-BTN-SAVE":["保存"],"UI-BTN-CANCEL":["取消"],"UI-BTN-CLOSE":["关闭"],"UI-BTN-DELETE":["删除"],"UI-BTN-CONFIRM":["确认"],"UI-BTN-RESET":["重置"],"UI-BTN-COPY":["复制"],"UI-BTN-EDIT":["编辑"],"UI-BTN-DONE":["完成"],"UI-BTN-BACK-LIST":["← 返回列表"],"UI-BTN-ADD":["添加"],"UI-BTN-REMOVE":["移除"],"UI-BTN-CLEAR":["清除"],"UI-CHAR-DIALOG-TITLE":["角色管理"],"UI-CHAR-NEW":["新建空白角色"],"UI-CHAR-IMPORT":["导入备份"],"UI-CHAR-IMPORT-XLSX":["导入旧版 Excel 卡 (.xlsx)"],"UI-XLSX-REPORT-EYEBROW":["LEGACY XLSX IMPORT · 1.3.0"],"UI-XLSX-REPORT-TITLE":["旧版 Excel 角色卡导入报告"],"UI-XLSX-REPORT-DONE":["完成"],"UI-XLSX-REPORT-WARNINGS":["以下非标准内容已自动丢弃"],"UI-XLSX-REPORT-CLEAN":["未发现需要丢弃的非标准内容，整张角色卡已完整导入。"],"UI-CHAR-EXPORT":["导出当前角色"],"UI-CHAR-EXPORT-LIGHT-TIP":["导出当前角色（轻量备份，不含立绘）"],"UI-CHAR-EXPORT-FULL":["导出完整备份（含立绘）"],"UI-CHAR-SWITCH":["切换"],"UI-CHAR-CURRENT":["当前"],"UI-CHAR-COPY-TITLE":["复制这个角色"],"UI-CHAR-DELETE-TITLE":["删除这个角色"],"UI-CONFIRM-DEFAULT":["确认删除"],"UI-CONFIRM-CLEAR-AVATAR-TITLE":["清除角色头像？"],"UI-CONFIRM-CLEAR-AVATAR-OK":["清除头像"],"UI-CONFIRM-DELETE-IMAGE-TITLE":["删除这张外貌图片？"],"UI-CONFIRM-DELETE-IMAGE-OK":["删除图片"],"UI-CONFIRM-REMOVE-MARKER-SPELL-TITLE":["移除这个标志物额外法术？"],"UI-CONFIRM-REMOVE-MARKER-SPELL-OK":["移除法术"],"UI-CONFIRM-DELETE-SKILL-TITLE":["删除这项技能？"],"UI-CONFIRM-DELETE-SKILL-OK":["删除技能"],"UI-CONFIRM-REMOVE-JOURNAL-TITLE":["移除这条冒险记录？"],"UI-CONFIRM-REMOVE-JOURNAL-OK":["移除记录"],"UI-CONFIRM-REMOVE-TRAIT-TITLE":["移除这项自选特性？"],"UI-CONFIRM-REMOVE-TRAIT-OK":["移除特性"],"UI-CONFIRM-REMOVE-TERMINAL-TITLE":["删除这个终端配件？"],"UI-CONFIRM-REMOVE-TERMINAL-OK":["删除配件"],"UI-CONFIRM-REMOVE-ITEM-TITLE":["移除这件物品？"],"UI-CONFIRM-REMOVE-ITEM-OK":["移除物品"],"UI-CONFIRM-REMOVE-FORMAT-TITLE":["删除这个自定义格式？"],"UI-CONFIRM-REMOVE-FORMAT-OK":["删除格式"],"UI-CONFIRM-REMOVE-RELATION-TITLE":["移除这条关系？"],"UI-CONFIRM-REMOVE-RELATION-OK":["移除关系"],"UI-CONFIRM-DELETE-CHAR-TITLE":["删除这张角色卡？"],"UI-CONFIRM-DELETE-CHAR-OK":["永久删除"],"UI-OV-HERO-KICKER":["ADVENTURER DOSSIER · 角色档案"],"UI-OV-LEVEL":["等级"],"UI-OV-UNRATED":["未定级"],"UI-OV-EDIT-PROFILE":["编辑基础档案"],"UI-OV-SKILL-SEARCH":["技能速查"],"UI-OV-ATTR-GROWTH":["属性与提升"],"UI-OV-PANEL-ATTRS":["基础属性"],"UI-OV-MANAGE-ATTRS":["管理属性成长 →"],"UI-OV-SKILL-NONE-TITLE":["把常用技能放进卡册"],"UI-OV-ADD-FIRST-SKILL":["添加第一项技能"],"UI-OV-PANEL-JOURNAL":["最近经历"],"UI-OV-CONTINUE-WRITE":["继续书写 →"],"UI-OV-ADD-ENTRY":["写一条冒险记录"],"UI-OV-PANEL-KNOWLEDGE":["知识速览"],"UI-OV-KNOWLEDGE-TITLE":["记下你会的知识"],"UI-OV-GO-KNOWLEDGE":["去添加知识"],"UI-OV-PANEL-TRAITS":["能力掠影"],"UI-OV-VIEW-TRAITS":["查看全部特性 →"],"UI-OV-TRAITS-LINK":["去整理特性、备注与故乡参考 →"],"UI-OV-JOURNAL-TITLE":["冒险，从第一行记录开始"],"UI-PR-EYEBROW":["DOSSIER · 人物档案"],"UI-PR-TITLE":["基础档案"],"UI-PR-SECTION-APPEARANCE":["外貌"],"UI-PR-SECTION-BACKGROUND":["背景"],"UI-PR-SECTION-JOURNAL":["冒险记录"],"UI-PR-GALLERY-TITLE":["外貌图片（{数量} 张）"],"UI-PR-GALLERY-KICKER":["APPEARANCE GALLERY · 角色外貌图片 / 立绘"],"UI-PR-UPLOAD":["上传图片"],"UI-PR-CLEAR-AVATAR":["清除头像"],"UI-PR-GALLERY-EMPTY":["还没有立绘。点击「上传图片」添加角色外貌图，上传后即可设为头像并裁剪取景。"],"UI-PR-SET-AVATAR":["设为头像"],"UI-PR-ADJUST-CROP":["调取景"],"UI-PR-ADD-JOURNAL":["添加一条记录"],"UI-PR-TAB-APPEARANCE":["外貌与立绘"],"UI-PR-TAB-BACKGROUND":["背景"],"UI-PR-TAB-JOURNAL":["冒险记录"],"UI-IMG-CROP-EYEBROW":["AVATAR CROP · 头像取景"],"UI-IMG-CROP-TITLE":["裁剪角色头像"],"UI-IMG-FOCUS-FACE":["靠上聚焦（人脸）"],"UI-IMG-CENTER":["居中"],"UI-IMG-SAVE-AVATAR":["保存为头像"],"UI-IMG-GALLERY-EYEBROW":["APPEARANCE GALLERY · 立绘图集"],"UI-IMG-PREV":["← 上一张"],"UI-IMG-NEXT":["下一张 →"],"UI-IMG-SET-AVATAR":["设为头像（裁剪）"],"UI-IMG-CURRENT-AVATAR":["当前头像"],"UI-CLOUD-DIALOG-TITLE":["云端账号"],"UI-CLOUD-PROFILE-TITLE":["我的云端账号"],"UI-CLOUD-TAB-LOGIN":["登录"],"UI-CLOUD-TAB-REGISTER":["注册"],"UI-CLOUD-EMAIL-LABEL":["邮箱"],"UI-CLOUD-PASSWORD-LABEL":["密码"],"UI-CLOUD-NICKNAME-LABEL":["昵称"],"UI-CLOUD-LOGIN-BUTTON":["登录"],"UI-CLOUD-REGISTER-BUTTON":["注册并登录"],"UI-CLOUD-LOGOUT":["退出登录"],"UI-CLOUD-SAVE-NICKNAME":["保存昵称"],"UI-CLOUD-CHANGE-PASSWORD":["修改密码"],"UI-CLOUD-CURRENT-PASSWORD":["当前密码"],"UI-CLOUD-NEW-PASSWORD":["新密码"],"UI-CLOUD-MY-WORKS":["我的工坊作品"],"UI-CLOUD-MY-SHARES":["我的云端分享"],"UI-CLOUD-SHARE-TITLE":["分享到云端"],"UI-CLOUD-IMPORT-TITLE":["分享码导入"],"UI-CLOUD-SHARE-BUTTON":["分享到云端"],"UI-CLOUD-IMPORT-BUTTON":["分享码导入"],"UI-CLOUD-INCLUDE-GALLERY":["附带外貌立绘（最多 3 张，已自动压缩）"],"UI-CLOUD-OVERWRITE-CODE":["覆盖更新原分享码"],"UI-CLOUD-NEW-CODE":["生成新分享码"],"UI-CLOUD-COPY-CODE":["复制分享码"],"UI-CLOUD-COPY-LINK":["复制链接"],"UI-CLOUD-IMPORT-SUBMIT":["导入这张角色卡"],"UI-CLOUD-SHARE-SUBMIT":["上传并生成分享码"],"UI-CLOUD-SHARE-AGAIN":["继续分享"],"UI-CLOUD-REFRESH-SHARES":["刷新"],"UI-CLOUD-PROFILE-NOTE":["登录后可跨设备管理工坊作品与角色分享。"],"UI-CLOUD-NICKNAME-SECTION":["修改昵称"],"UI-CLOUD-PASSWORD-SECTION":["修改密码"],"UI-CLOUD-ACCOUNT-SIGNED-IN":["已登录"],"UI-WS-PUBLISH-TITLE":["发布到创意工坊"],"UI-WS-PUBLISH-EDIT-TITLE":["编辑工坊作品"],"UI-WS-PUBLISH-SUBMIT":["发布到工坊"],"UI-WS-EDIT-SUBMIT":["保存修改"],"UI-WS-KIND-LABEL":["作品类型"],"UI-WS-TITLE-LABEL":["标题"],"UI-WS-SUMMARY-LABEL":["简介"],"UI-WS-TAGS-LABEL":["标签（逗号分隔）"],"UI-WS-PROFESSION-LABEL":["职业（可选）"],"UI-WS-SOURCE-LABEL":["要发布的内容"],"UI-WS-SEND-SKILL":["发到工坊"],"UI-WS-SEND-ITEM":["发到工坊"],"UI-WS-SEND-FORMAT":["发到工坊"],"XC-01":["角色数据保存在本地，请注意备份。"],"XC-02":["时隙卡册需要 JavaScript 才能运行，请在浏览器设置中允许后刷新。"],"XC-03":["管理角色"],"XC-04":[""],"XC-05":[""],"XC-06":["请启动时隙卡册后端，再访问它提供的网页地址。"],"XC-07":[""],"XC-08":[""],"XC-09":["请确认时隙卡册后端已启动，并通过后端地址访问（默认 http://127.0.0.1:8787/）后重新连接。"],"XC-10":["无法连接后端服务，请确认后端已启动后重试。"],"XC-11":["这个角色已在别处更新，当前修改尚未保存。请刷新页面读取最新版本后再编辑。"],"XC-12":["后端已找不到这个角色，可能已在其他终端删除。请刷新页面。"],"XC-13":["修改尚未保存 · 点击查看原因"],"XC-14":["所有角色都保存在角色卡后端数据库中，切换或新建角色不会丢失已保存的修改。"],"XC-15":["清空浏览器站点数据不会删除角色，建议常用顶栏「导出」保存 JSON 备份。"],"XC-16":["已导入「{角色名}」并保存为新角色。"],"XC-17":["当前修改尚未保存，已取消导入。请稍后重试。"],"XC-18":["当前修改尚未同步，已取消{动作}。请稍后重试。"],"XC-19":["无法打开系统打印，请先导出角色备份再试。"],"CF-01":["删除「{名字}」会同时移除它的 {额外法术数量} 个额外法术和 {效果数量} 条效果！"],"CF-02":["「{名字}」将不再由此来源给予。","「{名字}」将永久从这张角色卡中移除（真的很久！）。"],"CF-03":["「{技能名}」将永久从这张角色卡中移除（真的很久！）。"],"CF-04":["这条记录的经历与收获都会被永久移除（真的很久！）。"],"CF-05":["「{特性名}」会从这张角色卡中永久移除（真的很久！）。"],"CF-06":["「{物品名}」会从{背包或仓库}中永久移除（真的很久！）。"],"CF-07":["「{名字}」会从{人脉或怨缠}中永久移除（真的很久！）。"],"CF-08":["将永久删除「{角色名}」（真的很久！）。建议先导出角色备份。"],"GEN-01":["请先点选要填写的来源或当前值输入框，再点击引用名。"],"GEN-02":["复制失败，请手动选中文字复制。"],"OV-01":["当前智力 / 智力上限，点击查看属性明细"],"OV-02":["搜索技能名、栏目、备注或特征；回车查找"],"OV-03":["技能写入后，可以按名称、栏目、备注或特征查找，再也不用翻遍整张表了！"],"OV-04":["文学、医学、神秘学……把你的知识都记下来吧！"],"OV-05":["记录会按时间保存在「基础档案」"],"OV-06":["到「基础档案」写下经历与收获，这里会显示最近三条记录。"],"OV-07":["到「基础档案」选择故乡、职业、种族与职能，让这张角色卡被填满吧。"],"OV-08":["点击调整当前智力，或短休、长休恢复。"],"OV-09":["已消耗 {已消耗点数} · 点击调整"],"OV-10":["汇总自「属性成长」"],"OV-11":["所有命中数值实时合计"],"OV-12":["金色数字为天赋值，会自动计入属性值",""],"PR-01":["等级与职业选择会驱动整张角色卡的自动计算。"],"PR-02":["职业与子职业特性会按等级自动列入「特性能力」。"],"PR-03":["选择子职业后会自动显示相应子职业特性；职业核心在技能页下方。"],"PR-04":["填写等级后才会显示自动特性。"],"PR-05":["选择职业与等级后，会自动计算生命与精神力的职业加成，并按等级汇总职业特性。"],"PR-06":["你的冒险者叫什么？"],"PR-07":["PL 的名字"],"PR-08":["选填"],"PR-09":["选填"],"PR-10":["选择故乡\n选择战职\n选择子职业\n请先选择职业"],"PR-11":["选择职业后显示"],"PR-12":["让人记住你的样子","花几分钟想一想其模样以及平时的行为习惯，如果你足够细致的话，还可以考虑设计一些服装风格和爱好之类的。"],"PR-13":["从何而来，为何启程","描述你角色的背景，完善并补充这个人物的过去，讲一个简短的故事来把这些信息串联起来，让你的角色立体形象起来。\n你可以在这个环节好好地从头梳理一编已经确定的信息，想一想这些内容分别对你的角色造成了什么样的影响，来一点点明确你的角色究竟是什么样子，如果这个过程中你发现其中有些细节难以自圆其说，又或者不太符合你想要的角色，你也可以再重新调整一次其中的某些选择。"],"PR-14":["发生了什么？遇见了谁？\n获得了什么？学到或失去了什么？"],"PR-15":["把「发生了什么」和「因此得到了什么」记下来。最近的三条会出现在概览里，其余记录也会随时间保留。"],"PR-16":["还没有冒险记录。添加第一条，记下这次旅程。"],"IMG-01":["可上传多张角色立绘或外貌参考图，自动压缩后存入本地角色库；任选一张即可裁剪设为角色头像。"],"IMG-02":["拖动图片调整位置，拖动滑块或滚动滚轮缩放；圆形框内即为最终显示的头像构图。"],"CLOUD-01":["使用邮箱、密码和昵称注册并登录云端账号；登录后可跨设备管理工坊作品与角色分享。","登录令牌只保存在本机浏览器中；角色卡数据仍保存在本机角色库中。"],"CLOUD-02":["分享会生成 6 位分享码与只读网页链接，可在另一台设备用分享码导入当前角色。","选择「覆盖更新原分享码」会让旧链接指向最新角色内容；选择「生成新分享码」会创建新的链接。"],"CLOUD-03":["输入 6 位分享码或粘贴完整链接即可导入；无需登录云端账号，会在本机创建一张新角色卡并自动切换。","如果分享卡带有头像与立绘，会一并还原到新角色。"],"UI-SK-PAGE-EYEBROW":["SKILL LIST"],"UI-SK-PAGE-TITLE":["技能列表"],"UI-SK-ADD":["添加技能"],"UI-SK-FIRST":["添加第一项技能"],"UI-SK-PARSE":["粘贴技能原文解析"],"UI-SK-REPARSE":["粘贴原文重新解析"],"UI-SK-PARSE-TITLE-CREATE":["粘贴技能原文，解析成技能栏目"],"UI-SK-PARSE-TITLE-APPLY":["粘贴原文，重新解析这项技能"],"UI-SK-PARSE-BTN":["解析原文并预览"],"UI-SK-REPARSE-BTN":["重新解析原文"],"UI-SK-CONFIRM-CREATE":["确认创建技能"],"UI-SK-CONFIRM-OVERWRITE":["覆盖名称与栏目"],"UI-SK-PICKER-TITLE":["要添加哪一种技能？"],"UI-SK-PICKER-PARSE":["粘贴原文解析"],"UI-SK-PICKER-PARSE-AUTO":["粘贴技能原文解析（自动识别职业）"],"UI-SK-CLEAR-FILTER":["清除搜索与筛选"],"UI-SK-FILTER-ALL":["全部"],"UI-SK-FILTER-FAV":["收藏"],"UI-SK-CORE-TITLE":["职业核心"],"UI-SK-CORE-SUMMARY":["职业核心 · 法术基盘"],"UI-SK-MAGIC-KIT":["职业核心 · 魔法基盘"],"UI-SK-MAGIC-KIT-SUB":["法术基盘 · 标志物栏"],"UI-SK-MAGIC-KIT-KICKER":["CLASS CORE · 职业核心／法术基盘"],"UI-SK-WORKSHOP-TITLE":["为法术基盘装上标志物"],"UI-SK-ADD-CORE-MARKER":["记录核心标志物"],"UI-SK-ADD-MARKER":["添加普通标志物"],"UI-SK-ADD-BLANK-MARKER":["添加空白标志物"],"UI-SK-PASTE-MARKER-ADD":["粘贴原文添加标志物"],"UI-SK-PASTE-MARKER-RAW":["粘贴标志物原文 · 解析简介与分条效果"],"UI-SK-PASTE-MARKER-TITLE":["粘贴标志物原文，自动分出简介与效果栏"],"UI-SK-PARSE-MARKER-BTN":["解析标志物原文并预览"],"UI-SK-APPLY-MARKER-RAW":["应用原文到当前标志物"],"UI-SK-MARKER-LIST-TITLE":["标志物栏"],"UI-SK-MARKER-ADD-EFFECT":["添加一条效果"],"UI-SK-MARKER-EFFECTS-TITLE":["标志物效果"],"UI-SK-MARKER-GRANTS-TITLE":["标志物给予的额外法术"],"UI-SK-GRANT-EFFECT-MAGIC":["给魔法的效果"],"UI-SK-GRANT-EFFECT-FEATURE":["加强特定特征的法术"],"UI-SK-GRANT-EFFECT-CASTING":["影响施法本身的效果"],"UI-SK-ADD-GRANT-BLANK":["空白自填法术"],"UI-SK-UNLINK":["转为自填副本"],"UI-SK-LINK-OFFICIAL":["链接官方技能库"],"UI-SK-LINK-BTN":["链接所选法术"],"UI-SK-LINK-TITLE":["从官方技能库链接一个或多个法术"],"UI-SK-MARKER-PASTE-SPELL-TITLE":["粘贴技能原文，解析成标志物额外法术"],"UI-SK-CONFIRM-MARKER-SPELL":["确认加入标志物额外法术"],"UI-SK-MAGIC-BASE-TITLE":["法术基盘"],"UI-SK-MARKER-EDIT-CORE":["编辑核心标志物"],"UI-SK-MARKER-EDIT":["编辑标志物"],"UI-SK-DELETE-CORE-MARKER":["移除核心标志物"],"UI-SK-DELETE-MARKER":["删除标志物"],"UI-SK-PIN":["置顶"],"UI-SK-PINNED":["已置顶"],"UI-SK-EQUIP":["装配"],"UI-SK-EQUIPPED":["已装配"],"UI-SK-DELETE":["删除技能"],"UI-SK-COPY":["复制技能"],"UI-SK-FAVORITE":["收藏"],"UI-SK-FAVORITED":["已收藏"],"UI-SK-EFFECTS-TITLE":["本技能提到的数值"],"UI-SK-ADD-CALC":["添加算式"],"UI-SK-ADD-BONUS":["添加属性加成"],"UI-SK-AUTO-APPLY-BONUS":["自动应用属性加成"],"UI-SK-RESTORE-AUTO":["恢复自动识别"],"UI-SK-DELETE-EFFECT":["删除"],"UI-SK-SHORT-REST":["短休 · 恢复已消耗的一半"],"UI-SK-LONG-REST":["长休 · 回满"],"PG-01":["按名称、技能栏目、备注或特征查找；多个关键词用空格分隔。装配、栏位上限与代价查看集中在页面下方的「职业核心」。"],"PG-02":["搜索名称、栏目、备注或特征…"],"PG-03":["搜索名称、全部栏目与备注。","{关键词数量} 个关键词同时匹配"],"PG-04":[""],"PG-05":["还没有技能。请先添加一项。"],"PG-06":["没有匹配的技能。试试减少关键词，或清除搜索与筛选后重试。"],"PG-07":["多个关键词会同时匹配名称、全部技能栏目、效果、备注和标签；可以减少关键词再试。"],"PG-08":["可以尝试缩短关键词、搜索某个原表栏目的内容，或清除筛选查看全部技能。"],"PG-09":["高亮仅标出搜索命中；详情直接编辑。"],"DT-01":["来自「{来源名}」· 不占据法术位"],"DT-02":["所属标志物未装载；暂不可用。\n点击取消置顶。\n点击置顶。"],"DT-03":["取消装配后，这项技能暂不生效。\n装配后生效，并在技能列表置顶。"],"DT-04":["来自法术基盘的额外法术，不占法术位。"],"DT-05":["所属标志物「{来源名}」未装载，这条法术暂不可用。"],"DT-06":["已取消置顶。到技能列表点「置顶」恢复。"],"DT-07":["给这条额外法术起个名字","栏目只读同步自官方技能库；转为自填副本后即可修改。","已整理为八个可编辑的法术栏目，可直接修改。","官方技能库暂未找到这条链接，当前显示加入时的缓存副本；目录可能已更新。"],"DT-08":["栏目为官方技能库只读缓存；只可以编辑个人备注。","只保存在这张角色卡，与八个法术栏目分开。","请输入备注……","修改已自动保存"],"DT-09":["技能类型由职业决定，各栏目分别保存。\n给这项技能起个名字\n修改已自动保存到这张角色卡"],"FL-01":["（用逗号或顿号分隔）"],"FL-02":["原表「描述」栏目\n支持换行\n原表备注栏目"],"FL-03":["只保存在这张角色卡，与上方原表栏目分开。\n请输入备注……"],"FL-04":["专属灵术已持有 {已持有} / {持有上限}","计入通用灵术的生效上限"],"FL-05":["填写本次实际支付的点数（0–{可变上限}）。","0"],"FL-06":[""],"CC-01":["这里记录所选职业的核心规则、选项与成长。选择职业后会自动带出核心名称。"],"CC-02":["记录「{核心名}」的形态、效果、当前状态……","先选择职业，这里会显示对应核心名称。"],"LD-01":["先到「基础档案」选择战职并填写等级，对应的技能栏位与代价规则才会生效。\n当前职业「{职业名}」暂无专门的技能栏位与代价规则。"],"LD-03":["精神力上限不足：技能代价共需 {需支付}，扣减前上限为 {支付前上限}。请调低契约「代偿」或魂技「铸造魂力」，或提高精神力上限。","生命值上限不足：技能代价共需 {需支付}，扣减前上限为 {支付前上限}。请调低相关「代偿」，或提高生命值上限。"],"LD-05":["{属性名}被代偿扣减后低于 0（{总值}），无法承担这项代价。","{属性名}被代偿扣减后为 {总值}，低于 0。请调低相关技能的{属性名}代价，或提高{属性名}。"],"LD-06":["「{技能名}」的{字段名}中有无法自动识别的文字：{片段}。这部分暂未计入上限扣减，请对照原表确认。"],"LD-07":["已装配武技 {已装配} 项，超过上限 {上限} 项。请在技能列表点击「已装配」取消多余武技。"],"LD-08":["已装配魔法 {已装配} 项，超过当前法术位 {上限} 个。请取消多余魔法，或提高法术位加值。"],"LD-09":["已装载普通标志物 {已装载} 个，超过上限 {上限} 个。请到页面下方「职业核心 · 魔法基盘」取消多余标志物的装载。"],"LD-10":["已装配预存序列 {已装配} 项，超过终端栏位 {上限} 个。请在技能列表取消多余装配，或提高终端栏位。"],"LD-11":["当前生效的通用灵术 {已生效} 项，超过上限 {上限}（{等级} 级的一半向下取整）。请取消多余装配。"],"LD-12":["当前持有的专属灵术 {已持有} 项，超过持有上限 {上限}。请在技能详情把多余项改为「通用灵术」，或删除多余的原创灵术。"],"LD-13":["同时生效的武技不能超过武者等级（当前上限 {上限}）。超出时，在技能列表点「装配」选择生效项；通常在长休时重新安排携带。"],"LD-20":["{解锁等级}级起获得个人战术终端；连接 x 能量后默认提供 {默认栏位} 个预存序列栏位。栏位容量只由终端决定，不按等级额外增加。更高级终端由剧情或任务获得，用 ＋／－ 修改容量。超出容量的已学序列会保留为未装配，可在技能列表点「装配」选择生效项。","{解锁等级}级起可从导师处购得个人战术终端，连接 x 能量后获得预存序列栏位；当前 {等级} 级，尚无终端栏位。拿到更高级终端后用 ＋／－ 修改容量。超出容量的已学序列会保留为未装配，可在技能列表点「装配」选择生效项。"],"LD-23":["3级起可原创专属灵术，每项含一个被动效果和一个主动效果；持有上限为异能者等级的一半，向下取整（当前 {专属上限}）。\n4级起可学习通用灵术，同时生效上限为等级的一半（当前 {通用上限}）。超出的已学灵术仍可保留，把想生效的装配起来即可。通常在长休时重新安排携带的灵术。\n在技能详情上方的「灵术归类」切换通用／专属。"],"LD-28":["学习契约书要支付「代偿」：精神力或生命值按技能详情「代偿」栏的数值，直接从对应上限扣除。"],"LD-30":["学会血契后想要要改用生命值支付，直接把技能「代偿」栏的「精神力」改成「生命值」（如 25精神力 → 25生命值）即可；改回同理。\n属性代偿（如体质、意志）也按原文自动扣减；可变代偿在技能详情的「本次实际投入」填写。"],"LD-35":["铸造魂力从精神力上限中一次性扣除；铸造完成后，使用这些魂技不再消耗魂力。\n已掌握魂技的铸造魂力总和不能超过自身精神力上限。从官方库加入时会检查，超限将拦截；手工填写的超限代价会持续警告，请检查技能详情的「铸造魂力」栏。"],"DY-05":["无法把法术位加值改为 +{请求值}：法术位将只剩 {新上限} 个，当前已装配 {已装配} 项魔法。请先取消多余装配。","科技战士{解锁等级}级起可从导师处购得个人战术终端；当前还没有终端栏位。","法术位放不下已装配的 {已装配} 项魔法：改为 +{请求值} 后只剩 {新上限} 个。请先取消多余装配。"],"MAG-01":["法术基盘由底板、核心标志物和普通标志物组成。底板提供法术位加值，标志物提供额外法术与效果。额外法术不占据法术位。标志物效果只按原文提醒，是否生效、如何结算请你自己裁定。"],"MAG-02":["给魔法的效果：只显示在该标志物给予的额外法术上；标志物卸下后不可用。\n加强特定特征的法术：按「适用检索」匹配法术特征或法术名称；填法术名也算命中。\n影响施法本身的效果：直接显示在所有法术旁，无需匹配；是否适用由你自行判断。\n未选择类型前，不显示在对应法术旁。\n标志物效果提醒只是个提示，目前不会自动修改难度之类的东西。"],"MAG-03":["法术位 = 魔法师等级 + 加值；加值可以手填（0–99），手填后不随底板预设变化。","常见底板预设：其他 +0、魔导书型 +3、沙盘型 +5、水晶球型 +3、权杖型 +3。尚未手填时随底板带出预设；手填后不再随底板改变。其他底板附赠效果请自行记录。\n可装配项数等于当前法术位；已学超出的保留为未装配，在技能列表点「装配」选择生效。额外法术不占法术位，也不计入装配数。"],"MAG-04":["魔法师3级起可构造随身法术基盘；当前等级没到，你可以先在这里记录一下灵感？"],"MAG-05":["还没有标志物。先记录核心标志物或添加普通标志物；每个标志物可记录简介、分条效果与额外法术，也可以粘贴原文自动整理。"],"MAG-06":["核心 · 始终生效\n已装载 · 额外法术可用并默认置顶，效果提醒生效\n未装载 · 记录保留；额外法术不可用，效果提醒暂停\n核心标志物不占普通栏位；普通标志物容量上限为 {当前上限} 个。"],"MAG-07":["请输入名称\n请输入名称\n请输入品质\n请输入简介\n请输入备注"],"MAG-08":["更新名称、品质、简介并追加效果；每条效果由你选择类型，作为对应的提醒。\n还没有效果记录。粘贴标志物原文可自动分条，再为每条选择效果类型。"],"MAG-09":["选择效果类型…\n每条效果都要选类型：给魔法／加强特定特征／影响施法本身；未选前不显示。\n适用检索（特征或法术名，顿号分隔；必填）\n请输入特征\n把原文中这一条效果抄在这里，可换行。\n移除这条效果记录（立即生效）"],"MAG-10":["还没有给予的额外法术。可从原文解析、链接官方技能库或空白自填；加入后出现在技能列表，与普通法术一起检索。"],"MAG-11":["这些法术由标志物直接给予，默认置顶、不占法术位，并入技能列表统一检索与管理；点条目可查看或编辑。\n此标志物未装载：额外法术不可用、不置顶，效果提醒暂停。重新装载后恢复。"],"MAG-12":["由标志物「{名称}」给予；该标志物未装载时不可用。\n由核心标志物「{名称}」给予，始终生效。\n标志物效果提醒 · 仅按原文提示，不自动改数值。\n影响施法本身的效果（显示在所有法术旁，无需匹配；是否适用由玩家按原文判断）"],"MAG-13":["这条链接法术没有可显示的栏目；可点「转为自填副本」后补写。\n官方技能库暂未找到这条链接，当前显示加入时的缓存副本。可继续查看，或转为自填副本。"],"MAG-14":["额外法术 {总数} 项已并入技能列表，其中当前生效 {生效数} 项；\n当前生效的效果记录 {生效数} 条。"],"PD-01":["粘贴一个完整法术的原文，会自动识别为八个栏目；兼容「施法难度／施放难度」「前提条件」「PS」等写法。解析后可逐栏修改。\n仅在本地解析，不联网，不自动加入技能列表；〖相关法术〗／PS 等归入「相关法术&备注」。"],"PD-02":["粘贴原文后点「解析原文并预览」。\n解析后可编辑，确认后加入。\n保存为自填法术；已识别全部栏目，请核对后加入。\n解析提示（可继续修改）：未识别到法术名称，请在预览中补填；未识别到特征行可手填或留空，未识别到效果正文请检查原文；未识别到释放难度时会按「施法难度／施放难度」尝试识别。\n加入后可在标志物栏继续修改；不占法术位。"],"MD-01":["粘贴标志物原文，可识别标准「品质／类型／简介／放置效果」格式，也兼容旧卡的无标题、无编号或「放置后……」写法，一次可识别多个。自动分条后，每条效果由你选择类型。\n仅本地解析；在预览中确认后才会应用到当前标志物。"],"MD-02":["从原文识别，可修改。\n外观、由来等简介；不会包含下方效果条目。\n每条效果都要选类型：给魔法／加强特定特征／影响施法本身；程序不猜类别，也不改数值。\n请选择效果类型…\n适用检索（必填；特征或法术名，顿号分隔）\n请输入特征\n效果原文（可修改；原文编号会自动去除）\n移除这条待录入效果\n没有识别到效果条目。可修改原文后重新解析，或点「添加一条效果」手动补；程序会尝试识别「放置效果：」编号列表和「放置后……」写法。\n解析提示（可继续修改）：未识别到标志物名称请在预览中补填；未识别到简介可手填或留空；未识别到效果条目时，原文带「放置效果：」编号列表或「放置后……」会自动归入效果栏。\n识别到 {数量} 个标志物，请选择本次录入的一个：切换只预览对应结果，各候选项的修改互不影响。\n已选 {数量} 项；应用后将更新名称、品质、简介并追加 {数量} 条效果；效果仅作分类与提醒，不改数值。\n写入当前标志物会更新基础信息并追加效果，不会删除原有内容。"],"MD-03":["请先粘贴标志物原文，再点解析。\n解析完成：识别到 {标志物数量} 个，当前预览「{名称}」有 {效果数} 条效果；请逐条选择类型后应用。\n未识别到标志物内容，请检查原文。\n请先填写标志物名称；原文无标题时可在预览第一条手动补填。\n请为第 {序号} 条效果选择类型：给魔法的效果／加强特定特征的法术／影响施法本身的效果。\n第 {序号} 条是「加强特定特征的法术」，请填写适用检索。\n已将原文应用到「{名称}」：更新名称、品质与简介，追加 {数量} 条效果。未识别到效果时可稍后手动添加。"],"MAG-15":["正在读取官方技能库… 连接后端取得魔法师法术目录后即可勾选链接。\n官方魔法 {数量} 条 · 可多选；已在本栏的法术不能重复链接。\n搜索官方魔法师法术名、特征或栏目内容…\n被选中的官方魔法会作为链接，保存到底板或当前标志物给予的额外法术中，加入后立即进入技能列表。栏目显示官方库内容，官方库暂缺时用加入时的缓存兜底；要修改栏目，在技能详情转为自填副本。额外法术不占法术位。\n已选 {数量} 个待链接官方法术；加入后成为当前底板／标志物的额外法术，不占法术位。"],"MAG-16":["已新增核心标志物。可粘贴原文自动解析，也可手动填写。\n已添加普通标志物并默认装载，可在右侧填写或粘贴原文解析。\n已添加普通标志物；当前已装载 {已装载}/{上限}，新标志物暂未装载，可点「装载」。\n无法装载：普通标志物已达上限 {已装载}/{上限}。请先卸下一个已装载标志物；核心不占此栏位。\n已装载「{名称}」：额外法术恢复可用并置顶，效果提醒生效。\n已卸下「{名称}」：记录保留，额外法术暂不可用，效果提醒暂停。\n核心标志物只能有一个，已为你选中现有核心。\n没有新的可链接官方魔法：所选法术都已在本栏。\n已链接 {数量} 个官方魔法：{名单}。它们已加入技能列表，不占法术位。"],"MAG-17":["未修改：法术位加值改为 +{请求值} 后只剩 {新上限} 个，放不下已装配的 {已装配} 项魔法。请先取消多余装配。\n未切换：按新底板计算只有 {新上限} 个法术位，放不下已装配的 {已装配} 项魔法。请先取消多余装配，或提高法术位加值。\n无法置顶「{法术名}」：它来自尚未装载的标志物「{标志物名}」。请到页面下方「职业核心 · 魔法基盘」装载。"],"SC-01":["武者：以气劲、身法与体魄施展的近战武学。\n科技战士：以等级、自身条件与设备需求为门槛的 x 能量能力。\n契约人：以代偿与约束为代价、通过刻印订立的契约。\n魔法师：标注施法时间、距离、条件、释放难度与持续时间的法术。\n异能者：以学派与学习条件区分、兼有被动与主动效果的灵术。\n秘器师：以品质、来源、铸造魂力、消耗与冷却等记录栏目的魂技。"],"SC-02":["特征＝例：基础、内功\n描述＝这项武技的背景、定位与整体特点……\n需求＝学习或使用条件；没有就填「无」\n被动效果＝没有可留空；有则写清触发条件与效果\n主动效果＝主动施展的动作、消耗与效果……\nps＝原表 ps 的补充说明（可留空）","等级＝例：lv3\n自身需求＝例：生命值上限 300\n设备需求＝例：生体变压器\n效果＝这项预存序列的完整效果……\nps＝原表 ps 的补充说明（可留空）","代偿＝例：25精神力\n约束＝例：不可进入恐惧状态 / 无\n描述＝契约的具体效果与说明……\nps＝原表 ps 的补充说明（可留空）","特征＝例：传承、元素、信仰\n施法时间＝例：1动作\n施法距离＝例：100米\n其他条件＝例：无 / 保持专注\n释放难度＝例：22\n持续时间＝例：立即\n效果＝这项魔法的施法效果……\n相关法术&备注＝相关法术、变体与备注（可留空）","特征＝例：通用、基础\n学习条件＝例：至少上过一次战职课程\n学派＝例：碎律灵术\n被动效果＝没有可留空；有则写清触发条件与效果\n主动效果＝主动施放的动作、消耗与效果……\nps＝原表 ps 的补充说明（可留空）","品质＝例：绿 / 蓝\n特征＝例：杀伐、荣光\n来源＝例：剑\n铸造魂力＝例：50\n消耗＝例：无 / 1 枚普通碎灵\n冷却＝例：无 / 3 回合\n效果＝这项魂技的完整效果……\nps＝原表 ps 的补充说明（可留空）"],"SP-01":["粘贴一条完整的技能原文，会按照你选择的职业的栏目自动拆分。","一次粘贴一条技能。如果出现未识别的标签会留在正文里。"],"SP-03":["已识别为{职业}。","可能是{职业}，请确认；不对可在下拉里改选后重新解析。","没能从标签认出职业，请先在下拉里选择。"],"SP-04":["已识别全部栏目，请核对。"],"SP-05":["确认后创建一项新技能；自动装配规则与平时添加技能相同。","确认后会覆盖名称与栏目；个人备注、收藏、装配状态和已保存的算式修改保持不变。"],"AT-01":["这里列出这项技能原文提到的角色数值与识别出的算式。算式会自动识别常见句式，识别不对时可以直接改写；属性加成单独列在下面，只有「被动效果」里明确写自身且没有条件的句子会自动生效。"],"AT-02":["自动识别","已手动修改","自填","无法计算"],"AT-03":["未自动生效："],"AT-04":["应用到角色"],"AT-05":["有 {数量} 条已保存的算式修改在原文中找不到对应片段。","清除这些修改"],"AT-06":["备注这行算式是什么"],"AT-07":["移除"],"AT-08":["恢复自动识别"],"AT-09":["这项技能当前没有生效（未装配或非本职），属性加成不会应用。"],"AT-10":["已关闭这项技能的属性加成。"],"AT-11":[""],"AT-12":["添加算式","添加属性加成"],"AT-13":["属性加成","算式"],"BN-01":["只自动应用「被动效果」栏里明确写自身、没有条件和时限的句子。主动效果、带条件、只对某类技能生效或加给别人的句子只列为提醒。每条加成都可以单独开关，这里是总开关。","自动应用属性加成"],"BN-04":["来自技能「{技能名}」的属性加成。"],"BN-05":["技能属性加成："],"BN-06":["技能加成「{技能名}」的算式有误：{原因}；这一行暂按 0 计。"],"AT-14":["已删除"],"AT-15":["删除"],"AT-16":["识别到的效果文本"],"UI-TR-PAGE-TITLE":["特性能力"],"UI-TR-PAGE-EYEBROW":["TRAITS & ABILITIES"],"UI-TR-IMPROVE-PROFILE":["完善职业与等级"],"UI-TR-GO-PROFILE":["去填写职业与等级"],"UI-TR-SEC-AUTO":["职业特性"],"UI-TR-SEC-SUB":["子职业特性"],"UI-TR-SEC-ROLE1":["额外战场职能 1"],"UI-TR-SEC-ROLE2":["额外战场职能 2"],"UI-TR-SEC-CUSTOM":["自选特性"],"UI-TR-ADD-CUSTOM":["添加自选特性"],"UI-TR-ORIGIN-REF":["故乡特性参考"],"UI-TR-ORIGIN-GO-PROFILE":["去基础档案选择故乡 →"],"UI-TR-AUTO-HELP":["自动特性说明"],"UI-TR-RECORD":["收录到自选特性"],"UI-TR-RECORDED":["已收录"],"UI-TR-ORIGIN-GROUP-TITLE":["故乡「{名称}」特性参考"],"UI-TR-ORIGIN-REQUIRED":["必获特性"],"UI-TR-ORIGIN-IDENTITY":["身份特性 · {名称}"],"UI-TR-TAB-ORIGIN":["故乡参考"],"UI-TR-MY-NOTE":["我的备注"],"TR-01":["职业与子职业特性随等级自动汇总；故乡特性可参考并一键收录，自己的备注随角色卡保存。"],"TR-02":["对应原表可手动填写的特性栏：可收录故乡参考，也可补充规则允许自选、或自动汇总未覆盖的能力。","自动特性依据基准规则表，按职业与等级（含通用特性）、认证方向及专业部门、战场职能阶段整理。若与规则书或旗子裁定不一致，以后者为准；备注只保存在本角色卡。"],"TR-03":["特性名称\n写明触发条件、具体效果与限制…\n分支选择、使用次数或自己的提醒…\n记录这张角色卡的补充：已选分支、当前效果或限定条件…"],"TR-04":["还没有自选特性。已选故乡时，可从故乡特性参考一键收录；也可点下方按钮，手动写下种族或规则允许自选的能力。\n当前等级尚未解锁这一职业的特性。\n请先在「基础档案」填写职业等级，自动特性会随等级显示。\n填写等级后，会显示该认证方向与专业部门的相关特性。\n当前等级尚未解锁这一子职业的特性。\n未能为这个战场职能方向列出可自动显示的特性，请核对方向名称，或直接查阅规则书。"],"TR-05":["来自「{故乡名}」。展开查看效果，点「收录」写入自选特性；是否可选、如何取舍以原表和旗子说明为准。\n原表未为这个故乡列出可参考的特性；可直接使用「自选特性」或查阅规则书。\n还没有选择故乡。选择后，这里会列出原表对应的故乡特性，可一键收录到自选特性。\n先在「基础档案」选择职业并填写等级，这里会按等级列出职业特性与通用特性；选择子职业或额外战场职能后，也会出现对应的特性组。\n已将「{特性名}」收录到自选特性，可继续补充备注。"],"OR-01":["选择「异变」故乡后，获得特性「日常与非常的界限」。","再从当前身份（平民、执法者或变异体）对应的三个特性中选择 1 项。","最后从「俗世」与「异界」的特性中各选 1 项。"]};</script>
+  <script>window.SHIXI_APP_VERSION = "0.4.1";
+window.SHIXI_UI_COPY = {"UI-ATTR-PAGE-EYEBROW":["ATTRIBUTES & GROWTH"],"UI-ATTR-PAGE-TITLE":["属性成长"],"UI-ATTR-CORE-OVERVIEW":["核心属性总览"],"UI-ATTR-BASIC-ARIA":["七项基础属性，点击编辑明细"],"UI-ATTR-TAB-SPECIAL":["特殊与自定义"],"UI-ATTR-TAB-KNOWLEDGE":["知识"],"UI-ATTR-TAB-REFERENCE":["规则参考"],"UI-ATTR-SEC-SPECIAL":["特殊属性"],"UI-ATTR-SEC-CUSTOM":["自定义属性"],"UI-ATTR-SEC-KNOWLEDGE":["知识"],"UI-ATTR-ADD-KNOWLEDGE":["添加知识"],"UI-ATTR-ADD-FIRST-KNOWLEDGE":["添加第一项知识"],"UI-ATTR-ADD-CUSTOM":["+ 添加自定义属性"],"UI-ATTR-ADD-CUSTOM-MORE":["还可添加 {数量} 项自定义属性"],"UI-ATTR-TALENT-CHOICE-KICKER":["LEVEL-UP CHOICE · 升级自选天赋"],"UI-ATTR-BOOST-KICKER":["MILESTONE BOOST · 属性提升"],"UI-ATTR-BOOST-HEADING":["Lv.{等级} 属性提升（额外天赋 +{点数}）"],"UI-ATTR-BOOST-CONFIRM":["确认应用 Lv.{等级} 属性提升"],"UI-ATTR-FAREWELL-KICKER":["TRANSCENDENCE · Lv.5"],"UI-ATTR-FAREWELL-HEADING":["Lv.5 告别平凡 · 并列最高属性选择"],"UI-ATTR-FAREWELL-HINT":["当前有多个并列最高属性，请选择其中 1 项作为超凡属性（+20 · D100）"],"UI-ATTR-PASSIVE-MINGJIN":["明劲"],"UI-ATTR-PASSIVE-XIUXING":["修行"],"UI-ATTR-QI-LABEL":["气 ·"],"UI-ATTR-DIALOG-EYEBROW":["ATTRIBUTE EDITOR · 属性明细"],"UI-ATTR-DIALOG-TITLE":["编辑「{属性}」"],"UI-ATTR-GROUP-TALENT":["天赋构成"],"UI-ATTR-GROUP-EXTRA":["属性增减项"],"UI-ATTR-ADD-TALENT":["添加天赋项"],"UI-ATTR-ADD-EXTRA":["添加属性增减项"],"UI-ATTR-RULE-SUMMARY":["这个职业如何提升天赋与属性？"],"UI-ATTR-TRANSCENDENT":["超凡属性（D100）"],"UI-ATTR-TRANSCENDENT-BTN":["设为超凡属性（告别平凡）"],"UI-ATTR-TRANSCENDENT-DONE":["当前为超凡属性（D100）"],"UI-ATTR-REMOVE-ROW":["移除这一项"],"UI-ATTR-STAT-ADJUST":["调整「{名称}」"],"UI-ATTR-STAT-EDIT-SOURCE":["编辑「{名称}」的来源"],"UI-ATTR-STAT-EDIT":["编辑「{名称}」"],"UI-ATTR-STAT-ADD-SOURCE":["添加来源项目"],"UI-ATTR-STAT-ADD-LIMIT-SOURCE":["添加上限来源"],"UI-ATTR-STAT-ADD-QI-SOURCE":["添加额外气上限来源"],"UI-ATTR-STAT-ADJUST-CURRENT":["调整当前值"],"UI-ATTR-STAT-FULL":["回满"],"UI-ATTR-STAT-QI-REST":["调息恢复 +1 点（每 2 小时）"],"A-01":["升级时天赋会按职业规则自动成长，生命值、精神力及2级起魔法师的智力按「当前 / 上限」记录。点击数值编辑明细。"],"A-02":["点击编辑{属性}：天赋构成与属性增减来源"],"A-03":["当前智力 / 智力上限；点此编辑上限来源；消耗与回复请用下方智力卡。"],"A-04":["支持数字与算式，还支持引用其他属性的数值！"],"A-05":["请输入名称"],"A-06":["请输入名称"],"A-07":["初始项目不可被移除"],"A-08":["升级时会自动计算，不可以手改。"],"A-09":["还没有天赋项，去投掷一个天赋数值吧！"],"A-10":["还没有属性增减项。"],"A-11":["引用已冻结于输入时，后续被引用数值的变化不影响这里。"],"A-12":["随被引用数值实时更新"],"A-13":["预览 · 回车或失焦后保存"],"A-14":["{职业公式说明} 点击调整当前值和上限来源。","选择职业后自动套用职业公式。"],"A-15":["点击调整智力当前值或者一键休息恢复：短休恢复已消耗的一半，长休回满。"],"A-16":["还有 {待选次数} 项自选天赋待选择 · 本次待选 Lv.{等级}"],"A-17":["七项属性每级各 +1；本次再选力量／敏捷／体质之一额外 +1。","七项属性每级各 +1；本次再选智力／意志／气质之一额外 +1。","七项属性每级各 +2；本次可再选一项属性额外 +1。","每级提升已自动计入；本次再选一项属性额外 +{点数}。"],"A-18":["点选一次确认一次，再继续选择余下次数。"],"A-19":["生命值上限不足支付技能代价：需 {代价}，可支付上限 {支付前上限}。请到「技能列表」检查契约代偿或铸造魂力。","精神力上限不足支付技能代价：需 {代价}，可支付上限 {支付前上限}。请到「技能列表」检查契约代偿或铸造魂力。"],"A-20":["点击数值编辑来源","7 项 · 可改名","点击改名","{来源数量} 个来源"],"A-21":["请输入知识名称\n请输入知识等级"],"A-22":["还没有知识记录。"],"A-23":["在基础档案选择故乡后，这里会显示故乡对应的可选初始知识。\n选择职业后显示该职业的学识增长数值与专业知识列表。"],"A-24":["天赋项同时计入天赋与总值；增减项只改总值。修改即时生效并同步保存。"],"A-25":["升级成长会自动计入天赋与总值；天赋值请谨慎手改，别把属性值提升当作天赋值提升哦。"],"A-26":["只增减属性总值，不影响天赋。属性变化都记在这里。可写算式，例如“实时敏捷*2”会跟随增加敏捷总值*2。"],"A-27":["还没选择职业。到「基础档案」选择职业后即可查看；升级时的天赋提升会自动加入。"],"A-28":["点击引用名名插入当前输入框","可以填入数字或算式，支持 + − * /、括号、小数，也可用 × ÷ 或 \\ 作除法。“实时”只修饰紧随其后的一个引用，如“实时敏捷*2 + 感知 + 等级”：敏捷、等级实时，感知在输入时冻结；未标“实时”的引用都是输入时定值，等级始终实时。定值行可点“重算定值引用”，实时行自动更新。","当前生命或精神力的当前值也支持算式，只结算一次并夹在 0 到上限之间。资源改名后旧实时引用会失效并暂用上次值，把算式改成新名字即可；重名会提示歧义。"],"A-29":["属性值","天赋值","目前上限","当前智力（魔法师专用）","智力上限（魔法师专用）","只会计算当前生效的技能；未装配、非本职或未装载都不会计入","角色等级（始终实时）"],"B-01":["输入数字或算式，按回车或移出焦点结算；＋／－ 每次调 1 点。"],"B-02":["当前值可消耗与回复，最多为{上限名称}；当前职业代价 −{代价} 已计入上限。"],"B-03":[""],"B-04":[""],"B-05":["一口气回满消耗，不要误触哦。"],"B-06":["短休：恢复已消耗的一半（向下取整）。"],"B-07":["2级起，魔法师的智力属性以「当前智力 / 智力上限」记录，类似于生命值与精神力。天赋与属性增减决定智力上限；这里的操作只改变可消耗的当前智力。"],"B-08":["{上限名称}由职业公式计算；上方数字始终是「当前{名称} / {上限名称}」。"],"B-09":["每项独立记录名称与数值，下方的合计就是角色卡上的「{属性名称}」。"],"B-10":["额外上限合计\n额外上限来源（正数增加上限，负数减少上限）","当前合计（所有来源之和）\n来源项目（正数增加，负数减少）"],"B-11":["还没有额外上限来源。"],"B-12":["还没有来源项，点击下方「添加来源项目」记下第一项。"],"B-13":["请输入名称","请输入名称"],"B-14":["将结算为 {结果} / {上限}（调整前 {当前}）","；原式算出 {原值}，超过上限 {上限}，将夹到上限并记回满值","；原式算出 {原值}，低于 0，将夹到 0"],"B-15":["已结算为 {结果} / {上限}；这是一次性调整。","（原式 {原值} 超过上限，已夹到上限并记回满值）","（原式 {原值} 低于 0，已夹到 0）"],"B-16":["记下资源收支"],"B-17":["正数记收入或获得，负数记支出或消耗。","全部收支之和"],"B-18":["请输入文本\n请输入数值"],"B-19":["这个资源还没有收入或支出，点击下方按钮记下第一笔吧。"],"B-20":["这里只会结算一次，不支持“实时”；可以写“当前”或直接引用属性、资源等数值。"],"B-21":["引用「{引用名}」已失效：找不到同名目标，暂用上次有效值；请修改本行算式。","引用「{引用名}」已失效：名称现指向其他数值，暂用上次有效值；请重新输入本行。","循环引用：{引用链}；暂用上次有效值，请移除循环依赖。"],"GR-01":["全属性各升各自当前天赋，再选 2 项不同属性天赋 +{点数} 并再升对应天赋，按照当前天赋快照结算。"],"GR-02":["达到 5 级：当前最高属性再提高 20，并成为超凡属性，此后检定改用 D100。"],"GR-03":["超凡属性（告别平凡）：相关检定不再投 D20，改用 D100。"],"GR-04":["明劲：1 级起自动生效。力量、敏捷、体质额外上升「武者等级的平方」，全能增伤与护甲各额外上升「武者等级」。","修行：1 级起自动生效。智力、意志、气质额外上升「异能者等级的平方」，全能减伤与精神增伤各额外上升「异能者等级」。"],"QI-01":["武者【气】：3 级起获得，基础上限等于武者等级，初始每 2 小时恢复 1 点。点击调整当前值和上限来源。"],"QI-02":["武者【气】3 级起启用。基础上限等于武者等级，初始每 2 小时恢复 1 点；可以在下方补充额外上限来源。"],"UI-CAT-SKILL-TITLE":["官方技能库"],"UI-CAT-SKILL-EYEBROW":["OFFICIAL CODEX · 在线技能表快照"],"UI-CAT-ITEM-TITLE":["官方物品库"],"UI-CAT-ITEM-EYEBROW":["OFFICIAL ITEMS · 在线物品表快照"],"UI-CAT-SKILL-ADD":["加入我的技能表"],"UI-CAT-SKILL-ADD-TITLE":["加入当前角色技能表"],"UI-CAT-SKILL-ADDED":["已在当前角色技能表"],"UI-CAT-SKILL-ADDED-TITLE":["已在当前角色技能表中"],"UI-CAT-ITEM-BACKPACK":["加入背包"],"UI-CAT-ITEM-WAREHOUSE":["存入仓库"],"UI-CAT-ITEM-OWNED":["已在「{角色名}」的{位置}"],"UI-CAT-CLEAR-FILTER":["清除搜索与筛选"],"UI-CAT-RELOAD-SKILL":["重新读取"],"UI-CAT-REFRESH-SKILL":["刷新技能库"],"UI-CAT-RELOAD-ITEM":["重新读取"],"UI-CAT-REFRESH-ITEM":["刷新物品库"],"UI-CAT-ERROR-SKILL":["暂时读不到官方技能库"],"UI-CAT-READING-SKILL":["正在读取官方技能库…"],"UI-CAT-ERROR-ITEM":["暂时读不到官方物品库"],"UI-CAT-READING-ITEM":["正在读取官方物品库…"],"UI-CAT-FILTER-ALL-SKILLS":["全部职业"],"UI-CAT-FILTER-ALL-ITEMS":["全部物品"],"UI-CAT-FILTER-ALL-PRICES":["全部价格"],"UI-CAT-FILTER-LEGACY":["旧时代待议"],"UI-CAT-FILTER-NON-MONETARY":["非卖品"],"UI-CAT-FILTER-CATEGORY":["分类"],"UI-CAT-FILTER-PRICE":["价格"],"UI-CAT-SYNC-CLOUD":["从云端同步"],"UI-CAT-SYNC-CLOUD-TITLE":["从云端同步官方目录"],"UI-WS-TITLE":["创意工坊"],"UI-WS-EYEBROW":["CREATIVE WORKSHOP · 玩家创意工坊"],"UI-WS-PUBLISH":["发布新作品"],"UI-WS-FILTER-ALL":["全部"],"UI-WS-FILTER-SKILL":["技能"],"UI-WS-FILTER-ITEM":["物品"],"UI-WS-FILTER-FORMAT":["物品格式"],"UI-WS-FILTER-MINE":["我发布的"],"UI-WS-FILTER-PROFESSION-ALL":["全部职业"],"UI-WS-SEARCH-PLACEHOLDER":["搜索作品标题、作者、标签或简介…"],"UI-WS-RELOAD":["刷新工坊"],"UI-WS-ADD-SKILL":["加入当前角色技能表"],"UI-WS-ADD-BACKPACK":["加入背包"],"UI-WS-ADD-WAREHOUSE":["存入仓库"],"UI-WS-ADD-FORMAT":["加入我的物品格式"],"UI-WS-EDIT":["编辑"],"UI-WS-DELETE":["删除"],"UI-WS-DETAIL":["查看详情"],"UI-WS-COLLAPSE":["收起详情"],"UI-WS-EMPTY":["工坊里还没有作品，来发布第一件吧。"],"UI-WS-NO-MATCH":["没有找到匹配的作品，换个关键词或筛选试试。"],"UI-WS-READING":["正在读取创意工坊…"],"UI-WS-ERROR":["暂时读不到创意工坊"],"UI-WS-KIND-SKILL":["技能"],"UI-WS-KIND-ITEM":["物品"],"UI-WS-KIND-FORMAT":["物品格式"],"UI-ROSTER-TITLE":["角色一览"],"UI-ROSTER-EYEBROW":["CLOUD ROSTER · 云端角色广场"],"UI-ROSTER-TAB-SHARES":["云端角色卡"],"UI-ROSTER-SEARCH-PLACEHOLDER":["搜索角色名、作者、职业或简介…"],"UI-ROSTER-PROFESSION-LABEL":["职业"],"UI-ROSTER-FILTER-PROFESSION-ALL":["全部职业"],"UI-ROSTER-TOGGLE-MINE":["只看我上传的"],"UI-ROSTER-RELOAD":["刷新角色一览"],"UI-ROSTER-READING":["正在读取角色一览…"],"UI-ROSTER-EMPTY":["云端角色广场还没有公开的角色卡。"],"UI-ROSTER-NO-MATCH":["没有找到匹配的云端角色，换个关键词或筛选试试。"],"UI-ROSTER-ERROR":["暂时读不到角色一览"],"UI-ROSTER-OWNER-BADGE":["我上传的"],"UI-ROSTER-VIEW":["查看只读角色卡"],"UI-ROSTER-VIEWS":["浏览 {数量}"],"UI-ROSTER-GOTO":["前往角色一览"],"UI-ROSTER-LOGIN-HINT":["登录后可以只看自己上传的云端角色卡。"],"UI-ROSTER-DETAIL-TITLE":["只读角色卡"],"UI-ROSTER-READONLY-TAG":["只读"],"UI-ROSTER-NOT-OWNER-NOTE":["只读浏览 · 仅上传者可修改"],"UI-ROSTER-COPY-LINK":["复制分享链接"],"UI-ROSTER-OPEN-WEB":["打开网页版"],"UI-ROSTER-IMPORT-LOCAL":["导入为本地副本"],"UI-ROSTER-ADD-TO-PARTY":["加入小队"],"UI-ROSTER-OVERWRITE":["用当前本地角色覆盖更新此卡"],"UI-ROSTER-DELETE":["撤回删除此云端卡"],"UI-ROSTER-SECTION-VITALS":["生命、精神与防御"],"UI-ROSTER-SECTION-ATTRS":["六维属性"],"UI-ROSTER-SECTION-SKILLS":["技能列表"],"UI-ROSTER-SECTION-TRAITS":["特性"],"UI-ROSTER-SECTION-INVENTORY":["行囊与时空币"],"UI-ROSTER-SECTION-GALLERY":["立绘"],"UI-ROSTER-ARMOR":["护甲"],"UI-ROSTER-DODGE":["闪避"],"UI-ROSTER-COIN":["时空币"],"UI-ROSTER-TRANSCENDENT":["超凡 · D100"],"UI-ROSTER-SKILLS-SHORT":["技能"],"UI-ROSTER-UNEQUIPPED":["未装配"],"UI-ROSTER-NO-SKILLS":["还没有技能。"],"UI-ROSTER-NO-TRAITS":["还没有特性。"],"UI-ROSTER-NO-INVENTORY":["行囊是空的。"],"UI-ROSTER-CLICK-PREVIEW":["点击预览立绘"],"UI-ROSTER-PREVIEW-CLOSE":["收起预览"],"UI-PARTY-TAB-TITLE":["跑团小队（GM 视图）"],"UI-PARTY-SEARCH-PLACEHOLDER":["搜索小队名、GM、简介或小队码…"],"UI-PARTY-TOGGLE-MINE":["只看我创建的"],"UI-PARTY-CREATE":["新建小队"],"UI-PARTY-OPEN-CODE":["按小队码打开"],"UI-PARTY-OPEN-CODE-PLACEHOLDER":["输入小队码或链接"],"UI-PARTY-RELOAD":["刷新小队列表"],"UI-PARTY-READING":["正在读取跑团小队…"],"UI-PARTY-EMPTY":["还没有跑团小队，创建第一支小队吧。"],"UI-PARTY-NO-MATCH":["没有找到匹配的小队，换个关键词或筛选试试。"],"UI-PARTY-ERROR":["暂时读不到跑团小队"],"UI-PARTY-EMPTY-MEMBERS-SHORT":["还没有成员"],"UI-PARTY-MEMBER-COUNT":["{数量} 名成员"],"UI-PARTY-OPEN-GM":["进入 GM 视图"],"UI-PARTY-LOGIN-HINT":["登录后可以只看自己创建的跑团小队。"],"UI-PARTY-BACK":["← 返回小队列表"],"UI-PARTY-COPY-GM-LINK":["复制 GM 网页链接"],"UI-PARTY-REFRESH":["刷新小队"],"UI-PARTY-ADD-MEMBER":["添加角色入队"],"UI-PARTY-EDIT":["编辑小队"],"UI-PARTY-DELETE":["解散小队"],"UI-PARTY-REMOVE-MEMBER":["移出小队"],"UI-PARTY-VIEW-FULL":["查看只读完整卡"],"UI-PARTY-EMPTY-MEMBERS":["还没有成员，添加角色入队后即可并排查看。"],"UI-PARTY-NOT-OWNER-HINT":["非创建者只能添加自己上传的角色或填写角色分享码，且只能移除自己添加的角色。"],"UI-PARTY-DASHBOARD-TITLE":["GM 并排仪表盘"],"UI-PARTY-FORM-CREATE-TITLE":["新建跑团小队"],"UI-PARTY-FORM-EDIT-TITLE":["编辑小队信息"],"UI-PARTY-NAME":["小队名称"],"UI-PARTY-GM-NAME":["GM 署名"],"UI-PARTY-DESC":["小队简介"],"UI-PARTY-SUBMIT-CREATE":["创建小队"],"UI-PARTY-SUBMIT-EDIT":["保存小队信息"],"UI-PARTY-MEMBER-FORM-TITLE":["添加角色入队"],"UI-PARTY-PICK-CARD":["从云端角色一览选择"],"UI-PARTY-PICK-PLACEHOLDER":["选择一张云端角色卡"],"UI-PARTY-PICK-OWN":["我上传的云端角色"],"UI-PARTY-PICK-PUBLIC":["云端角色一览"],"UI-PARTY-PICK-EMPTY":["暂无可选的云端角色，请直接手输分享码。"],"UI-PARTY-MANUAL-CODE":["或手输 6 位分享码"],"UI-PARTY-ROLE-NOTE":["定位备注"],"UI-PARTY-ROLE-NOTE-PLACEHOLDER":["如：前排、侦察、辅助"],"UI-PARTY-SUBMIT-MEMBER":["确认入队"],"UI-PARTY-JOIN-TITLE":["把角色卡加入小队"],"UI-PARTY-JOIN-PARTY-CODE":["小队码或小队链接"],"UI-PARTY-CARD-CODE":["角色分享码"],"UI-PARTY-JOIN-SUBMIT":["确认加入小队"],"SK-01":["来自腾讯文档《技能列表》的只读目录，各职业按原表栏目分项显示。点「加入我的技能表」会复制为当前角色可自由编辑的条目"],"SK-02":["搜索技能名、职业、类型或栏目内容…\n可搜索名称、职业、特征及全部栏目正文；多个关键词需同时命中，会缩小匹配范围。\n官方技能库暂无内容：已连接，但还没有同步技能表。\n没有找到匹配的官方技能。试试更短的关键词，或切换到其他职业。\n来源：《技能列表》· {来源子表} · 第 {行号} 行；各栏目按原表分项显示。\n加入后会在「{角色名}」技能表中生成可编辑的{技能类型}副本，各栏目分开保存；原表以后更新不会改动已加入内容。\n这项技能还没有填写栏目内容。\n当前栏位已满，已加入但暂未装配，可在技能列表自行装配。"],"IT-01":["来自腾讯文档《物品列表》的只读目录。可按分类、价格状态或关键词查找，并加入角色背包或仓库。"],"IT-02":["搜索物品名、类型、效果或价格状态…\n可搜索名称、类型、效果、价格状态，也支持子表、品质与说明文字；多个关键词需同时命中。\n官方物品库暂无内容：已连接，但还没有同步物品表。\n没有找到匹配的官方物品。试试更短的关键词，或更换子表、价格状态筛选。\n原表修改后需重新生成并同步快照；价格仅供参考，不参与自动扣账。\n来源：《物品列表》· {来源子表} · 第 {行号} 行；标价取自「售价」{原单元格}。\n加入后成为「{角色名}」在行囊账本中的可编辑副本，保留官方来源标记；不会自动扣时空币或改账本余额。"],"IT-03":["旧时代遗留标价（当时购买力约合 10 元，现约合 100 元）。是否按约 ×10 调整及新价格，待作者旗子日后商议；"],"IT-04":["原表将物品标为非卖品、不可交易；标价只是风味文本。（）"],"WS-01":["玩家创意工坊：浏览、检索并一键加入其他玩家发布的技能、物品与自定义物品格式；也可以从自己的技能、行囊物品或物品格式一键发布，并随时编辑或撤回。"],"WS-02":["发布需要登录云端账号。发布后的作品会记录作者昵称与更新时间；编辑不会改变其他玩家已经加入的内容，撤回后作品将从工坊下架。"],"CLOUD-04":["从云端拉取最新的官方技能与物品目录并写入本机后端；离线或网络不可用时仍可继续使用本机已同步的目录。"],"ROST-01":["云端角色广场汇总玩家上传的只读角色卡。可按角色名、作者、职业或简介检索；默认所有人只读浏览，只有上传者本人可以覆盖更新或撤回删除自己的云端角色卡。"],"ROST-02":["只读角色卡会根据分享内容即时计算生命、精神、气、属性、护甲与技能，不会改动你的本地角色，也不会自动保存任何修改。","「导入为本地副本」会在本机新建一张可编辑的角色卡；「加入小队」用于把这张卡放进你创建或参与的跑团小队，供 GM 并排查看。"],"ROST-03":["跑团小队把同一场团的云端角色卡聚合在一起。可以搜索队名、GM、简介或小队码，新建自己的小队，或输入 6 位小队码 / 小队网页链接直接进入 GM 视图。"],"ROST-04":["在小队详情中填写 6 位小队码与这张角色卡的定位备注，即可把角色卡加入小队；若从小队内添加成员，也可以直接从云端角色一览选择自己上传的云端角色卡，或手输分享码。","小队创建者可以编辑小队信息、解散小队并移除任意成员；其他参与者只能添加自己上传的角色，且只能移除自己添加的成员。解散小队不会删除任何云端角色卡。"],"UI-INV-PAGE-TITLE":["行囊账本"],"UI-INV-PAGE-EYEBROW":["INVENTORY & LEDGER"],"UI-INV-STARTER-BUTTON":["初始物品提醒"],"UI-INV-BROWSE-ITEMS":["浏览官方物品库"],"UI-INV-STARTER-BANNER":["建卡初始物品提醒"],"UI-INV-STARTER-TITLE":["初始物品领取提醒"],"UI-INV-STARTER-EXPAND":["展开领取"],"UI-INV-STARTER-DISMISS":["不再提示"],"UI-INV-STARTER-DISMISSED":["我已领完 · 不再提示"],"UI-INV-STARTER-COLLAPSE":["收起"],"UI-INV-STARTER-GO-PROFILE":["去基础档案选择职业"],"UI-INV-STARTER-CLAIM":["一键放入背包"],"UI-INV-STARTER-CLAIMED":["已放入背包"],"UI-INV-STARTER-MARK":["标记已领"],"UI-INV-STARTER-UNMARK":["取消标记"],"UI-INV-TAB-BOTH":["背包与仓库"],"UI-INV-TAB-BACKPACK":["背包"],"UI-INV-TAB-WAREHOUSE":["仓库"],"UI-INV-TAB-LEDGER":["账本与资源"],"UI-INV-TAB-LEDGER-MOBILE":["账本资源"],"UI-INV-SEC-RESOURCES":["时空币与幕间资源"],"UI-INV-ADD-RESOURCE":["添加自定义资源"],"UI-INV-LEDGER-RECORD":["记一笔"],"UI-INV-LEDGER-ALL":["全部账本"],"UI-INV-INCOME":["收入"],"UI-INV-EXPENSE":["支出"],"UI-INV-LEDGER-ADD":["添加一笔流水"],"UI-INV-LEDGER-BALANCE":["当前余额"],"UI-INV-LEDGER-DETAIL":["流水明细"],"UI-INV-MANAGE-FORMATS":["管理格式"],"UI-INV-PASTE-RAW":["粘贴原文"],"UI-INV-ADD-ITEM":["添加物品"],"UI-INV-ADD-FIRST-ITEM":["添加第一件物品"],"UI-INV-PANEL-BACKPACK":["背包"],"UI-INV-PANEL-WAREHOUSE":["仓库"],"UI-INV-CORE-GEAR":["职业核心装备"],"UI-INV-FORMAT-LABEL":["物品模板"],"UI-INV-FORMAT-TITLE":["物品格式管理"],"UI-INV-FORMAT-EYEBROW":["ITEM FORMATS · 自定义物品格式"],"UI-INV-FORMAT-BUILTIN":["内置标准格式"],"UI-INV-FORMAT-CUSTOM":["我的自定义格式"],"UI-INV-FORMAT-NEW":["新建自定义格式"],"UI-INV-FORMAT-ADD-FIELD":["添加默认栏目"],"UI-INV-FORMAT-CLOSE-ARIA":["关闭格式管理"],"UI-INV-ITEM-EDIT-TITLE":["编辑物品"],"UI-INV-ITEM-EDIT-EYEBROW":["ITEM EDITOR · 物品编辑"],"UI-INV-ITEM-PARSE-LINK":["粘贴原文解析"],"UI-INV-ITEM-CLOSE-ARIA":["关闭物品编辑"],"UI-INV-ITEM-ADD-COLUMN":["添加自定义栏目"],"UI-INV-ITEM-SAVE-FORMAT":["将当前栏目存为自定义模板"],"UI-INV-ITEM-MISSING":["物品已不存在"],"UI-INV-ITEM-MISSING-DESC":["这件物品可能已删除或移动。"],"UI-INV-ITEM-MISSING-FOOT":["请关闭弹窗后重试"],"UI-INV-ITEM-SAVED-NOTE":["即时保存到角色卡"],"UI-INV-MOVE-BACKPACK":["移至背包"],"UI-INV-MOVE-WAREHOUSE":["移至仓库"],"UI-INV-PARSE-TITLE-CREATE":["粘贴物品原文，解析成物品栏目"],"UI-INV-PARSE-TITLE-APPLY":["粘贴原文，重新解析这项物品"],"UI-INV-PARSE-BTN":["解析原文并预览"],"UI-INV-REPARSE-BTN":["重新解析原文"],"UI-INV-PARSE-CREATE":["确认放入{位置}"],"UI-INV-PARSE-OVERWRITE":["确认覆盖当前物品"],"UI-INV-PARSE-CLOSE-ARIA":["关闭物品原文解析"],"UI-REL-PAGE-TITLE":["人际关系"],"UI-REL-PAGE-EYEBROW":["CONNECTIONS"],"UI-REL-TAB-ALLIES":["人脉"],"UI-REL-TAB-GRUDGES":["怨缠"],"UI-REL-SEC-ALLIES":["人脉"],"UI-REL-SEC-GRUDGES":["怨缠"],"UI-REL-ADD-ALLIES":["添加人脉"],"UI-REL-ADD-GRUDGES":["添加怨缠"],"UI-REL-EMPTY-ALLIES":["人脉名单还是空的"],"UI-REL-EMPTY-GRUDGES":["暂无怨缠"],"UI-REL-FIRST":["写下第一段关系"],"INV-01":["时空币与幕间资源按账本流水自动汇总：正数记收入，负数记支出。\n点任意资源底部打开账本，余额会自动写回本页与概览。\n背包随身携带，仓库留存在据点；两处物品的名称与说明都可直接修改。"],"INV-02":["背包还是空的。把随身携带的武器、防具、消耗品与奇物放在这里。\n仓库还是空的。把暂不携带的物品放在这里。"],"INV-03":["物品名称\n品质、类型、效果、数量……\n给这项资源起个名字（最多 16 字）"],"INV-04":["来自官方物品库的角色副本，可在这里自由编辑。"],"REL-01":["把同行者与对手都留在卡册里。每段关系都可以写下姓名、关系与概述。\n人脉：同行者、朋友与欠下的人情。还没有人脉；记下旅途中认识的人、你们的关系。\n怨缠：尚未了结的恩怨与执念。有些相遇并非善缘，记下敌人、债主或未解的因果留在这里。"],"REL-02":["姓名或称呼\n与你的关系（如：盟友、宿敌）\n身份、与你的关系、发生过什么…\n对方是谁、为何结怨、目前的态度…"],"INV-10":["根据职业与特性指引，从规则书 1.1 的初始物品清单中领取开局物品；已领取的条目会记在这里，不会重复发放。"],"INV-11":["按当前物品格式分栏填写名称、品质、类型、数量与专属栏目；旧版物品的整段说明会完整保留。","可使用 8 套内置标准格式，或保存自己的栏目格式（最多 30 栏）；切换格式时会保留已填写的栏目，不会丢失内容。"],"INV-12":["此处与职业核心的随身装备双向同步：在背包修改后会写回职业核心，在职业核心修改后也会同步到这里。"],"INV-13":["粘贴一条完整的物品原文，会自动识别模板并拆分栏目；支持官方物品格式，也支持自创栏名。预览里只会列出本次解析出内容的栏目，确认前可以再改选模板或补填。","没有显式「效果」标签时，简介后面的动作或特性段落会暂归入「效果」；个别无法识别的正文会保留在效果或简介里并给出提示，不会丢弃文字。"],"UI-APP-TITLE":["时隙卡册 · 全时空领域角色卡"],"UI-BRAND-NAME":["时隙卡册"],"UI-BRAND-SUB":["SPACETIME CODEX"],"UI-SIDEBAR-CAPTION":["全时空领域 · 独立角色卡"],"UI-CRUMBS-ROOT":["我的角色卡"],"UI-PRIVACY-NOTE":["角色数据保存在本地，请注意备份。"],"UI-NAV-OVERVIEW":["概览"],"UI-NAV-PROFILE":["基础档案"],"UI-NAV-ATTRIBUTES":["属性成长"],"UI-NAV-SKILLS":["技能列表"],"UI-NAV-LIBRARY":["官方技能库"],"UI-NAV-ITEMS":["官方物品库"],"UI-NAV-WORKSHOP":["创意工坊"],"UI-NAV-ROSTER":["角色一览"],"UI-NAV-TRAITS":["特性能力"],"UI-NAV-INVENTORY":["行囊账本"],"UI-NAV-RELATIONS":["人际关系"],"UI-TOP-OPEN-NAV":["打开导航"],"UI-TOP-MANAGE-CHAR":["管理角色"],"UI-TOP-IMPORT":["导入角色备份"],"UI-TOP-IMPORT-TITLE":["导入角色备份 (JSON)"],"UI-TOP-EXPORT":["导出当前角色备份"],"UI-TOP-EXPORT-TITLE":["导出当前角色备份 (JSON)"],"UI-TOP-PRINT":["打印当前页面"],"UI-TOP-CLOUD-ACCOUNT":["云端账号"],"UI-TOP-CLOUD-SHARE":["云端分享"],"UI-BTN-SAVE":["保存"],"UI-BTN-CANCEL":["取消"],"UI-BTN-CLOSE":["关闭"],"UI-BTN-DELETE":["删除"],"UI-BTN-CONFIRM":["确认"],"UI-BTN-RESET":["重置"],"UI-BTN-COPY":["复制"],"UI-BTN-EDIT":["编辑"],"UI-BTN-DONE":["完成"],"UI-BTN-BACK-LIST":["← 返回列表"],"UI-BTN-ADD":["添加"],"UI-BTN-REMOVE":["移除"],"UI-BTN-CLEAR":["清除"],"UI-CHAR-DIALOG-TITLE":["角色管理"],"UI-CHAR-NEW":["新建空白角色"],"UI-CHAR-IMPORT":["导入备份"],"UI-CHAR-IMPORT-XLSX":["导入旧版 Excel 卡 (.xlsx)"],"UI-XLSX-REPORT-EYEBROW":["LEGACY XLSX IMPORT · 1.3.0"],"UI-XLSX-REPORT-TITLE":["旧版 Excel 角色卡导入报告"],"UI-XLSX-REPORT-DONE":["完成"],"UI-XLSX-REPORT-WARNINGS":["以下非标准内容已自动丢弃"],"UI-XLSX-REPORT-CLEAN":["未发现需要丢弃的非标准内容，整张角色卡已完整导入。"],"UI-CHAR-EXPORT":["导出当前角色"],"UI-CHAR-EXPORT-LIGHT-TIP":["导出当前角色（轻量备份，不含立绘）"],"UI-CHAR-EXPORT-FULL":["导出完整备份（含立绘）"],"UI-CHAR-SWITCH":["切换"],"UI-CHAR-CURRENT":["当前"],"UI-CHAR-COPY-TITLE":["复制这个角色"],"UI-CHAR-DELETE-TITLE":["删除这个角色"],"UI-CONFIRM-DEFAULT":["确认删除"],"UI-CONFIRM-CLEAR-AVATAR-TITLE":["清除角色头像？"],"UI-CONFIRM-CLEAR-AVATAR-OK":["清除头像"],"UI-CONFIRM-DELETE-IMAGE-TITLE":["删除这张外貌图片？"],"UI-CONFIRM-DELETE-IMAGE-OK":["删除图片"],"UI-CONFIRM-REMOVE-MARKER-SPELL-TITLE":["移除这个标志物额外法术？"],"UI-CONFIRM-REMOVE-MARKER-SPELL-OK":["移除法术"],"UI-CONFIRM-DELETE-SKILL-TITLE":["删除这项技能？"],"UI-CONFIRM-DELETE-SKILL-OK":["删除技能"],"UI-CONFIRM-REMOVE-JOURNAL-TITLE":["移除这条冒险记录？"],"UI-CONFIRM-REMOVE-JOURNAL-OK":["移除记录"],"UI-CONFIRM-REMOVE-TRAIT-TITLE":["移除这项自选特性？"],"UI-CONFIRM-REMOVE-TRAIT-OK":["移除特性"],"UI-CONFIRM-REMOVE-TERMINAL-TITLE":["删除这个终端配件？"],"UI-CONFIRM-REMOVE-TERMINAL-OK":["删除配件"],"UI-CONFIRM-REMOVE-ITEM-TITLE":["移除这件物品？"],"UI-CONFIRM-REMOVE-ITEM-OK":["移除物品"],"UI-CONFIRM-REMOVE-FORMAT-TITLE":["删除这个自定义格式？"],"UI-CONFIRM-REMOVE-FORMAT-OK":["删除格式"],"UI-CONFIRM-REMOVE-RELATION-TITLE":["移除这条关系？"],"UI-CONFIRM-REMOVE-RELATION-OK":["移除关系"],"UI-CONFIRM-DELETE-CHAR-TITLE":["删除这张角色卡？"],"UI-CONFIRM-DELETE-CHAR-OK":["永久删除"],"UI-OV-HERO-KICKER":["ADVENTURER DOSSIER · 角色档案"],"UI-OV-LEVEL":["等级"],"UI-OV-UNRATED":["未定级"],"UI-OV-EDIT-PROFILE":["编辑基础档案"],"UI-OV-SKILL-SEARCH":["技能速查"],"UI-OV-ATTR-GROWTH":["属性与提升"],"UI-OV-PANEL-ATTRS":["基础属性"],"UI-OV-MANAGE-ATTRS":["管理属性成长 →"],"UI-OV-SKILL-NONE-TITLE":["把常用技能放进卡册"],"UI-OV-ADD-FIRST-SKILL":["添加第一项技能"],"UI-OV-PANEL-JOURNAL":["最近经历"],"UI-OV-CONTINUE-WRITE":["继续书写 →"],"UI-OV-ADD-ENTRY":["写一条冒险记录"],"UI-OV-PANEL-KNOWLEDGE":["知识速览"],"UI-OV-KNOWLEDGE-TITLE":["记下你会的知识"],"UI-OV-GO-KNOWLEDGE":["去添加知识"],"UI-OV-PANEL-TRAITS":["能力掠影"],"UI-OV-VIEW-TRAITS":["查看全部特性 →"],"UI-OV-TRAITS-LINK":["去整理特性、备注与故乡参考 →"],"UI-OV-JOURNAL-TITLE":["冒险，从第一行记录开始"],"UI-PR-EYEBROW":["DOSSIER · 人物档案"],"UI-PR-TITLE":["基础档案"],"UI-PR-SECTION-APPEARANCE":["外貌"],"UI-PR-SECTION-BACKGROUND":["背景"],"UI-PR-SECTION-JOURNAL":["冒险记录"],"UI-PR-GALLERY-TITLE":["外貌图片（{数量} 张）"],"UI-PR-GALLERY-KICKER":["APPEARANCE GALLERY · 角色外貌图片 / 立绘"],"UI-PR-UPLOAD":["上传图片"],"UI-PR-CLEAR-AVATAR":["清除头像"],"UI-PR-GALLERY-EMPTY":["还没有立绘。点击「上传图片」添加角色外貌图，上传后即可设为头像并裁剪取景。"],"UI-PR-SET-AVATAR":["设为头像"],"UI-PR-ADJUST-CROP":["调取景"],"UI-PR-ADD-JOURNAL":["添加一条记录"],"UI-PR-TAB-APPEARANCE":["外貌与立绘"],"UI-PR-TAB-BACKGROUND":["背景"],"UI-PR-TAB-JOURNAL":["冒险记录"],"UI-IMG-CROP-EYEBROW":["AVATAR CROP · 头像取景"],"UI-IMG-CROP-TITLE":["裁剪角色头像"],"UI-IMG-FOCUS-FACE":["靠上聚焦（人脸）"],"UI-IMG-CENTER":["居中"],"UI-IMG-SAVE-AVATAR":["保存为头像"],"UI-IMG-GALLERY-EYEBROW":["APPEARANCE GALLERY · 立绘图集"],"UI-IMG-PREV":["← 上一张"],"UI-IMG-NEXT":["下一张 →"],"UI-IMG-SET-AVATAR":["设为头像（裁剪）"],"UI-IMG-CURRENT-AVATAR":["当前头像"],"UI-CLOUD-DIALOG-TITLE":["云端账号"],"UI-CLOUD-PROFILE-TITLE":["我的云端账号"],"UI-CLOUD-TAB-LOGIN":["登录"],"UI-CLOUD-TAB-REGISTER":["注册"],"UI-CLOUD-EMAIL-LABEL":["邮箱"],"UI-CLOUD-PASSWORD-LABEL":["密码"],"UI-CLOUD-NICKNAME-LABEL":["昵称"],"UI-CLOUD-LOGIN-BUTTON":["登录"],"UI-CLOUD-REGISTER-BUTTON":["注册并登录"],"UI-CLOUD-LOGOUT":["退出登录"],"UI-CLOUD-SAVE-NICKNAME":["保存昵称"],"UI-CLOUD-CHANGE-PASSWORD":["修改密码"],"UI-CLOUD-CURRENT-PASSWORD":["当前密码"],"UI-CLOUD-NEW-PASSWORD":["新密码"],"UI-CLOUD-MY-WORKS":["我的工坊作品"],"UI-CLOUD-MY-SHARES":["我的云端分享"],"UI-CLOUD-SHARE-TITLE":["分享到云端"],"UI-CLOUD-IMPORT-TITLE":["分享码导入"],"UI-CLOUD-SHARE-BUTTON":["分享到云端"],"UI-CLOUD-IMPORT-BUTTON":["分享码导入"],"UI-CLOUD-INCLUDE-GALLERY":["附带外貌立绘（最多 3 张，已自动压缩）"],"UI-CLOUD-OVERWRITE-CODE":["覆盖更新原分享码"],"UI-CLOUD-NEW-CODE":["生成新分享码"],"UI-CLOUD-COPY-CODE":["复制分享码"],"UI-CLOUD-COPY-LINK":["复制链接"],"UI-CLOUD-IMPORT-SUBMIT":["导入这张角色卡"],"UI-CLOUD-SHARE-SUBMIT":["上传并生成分享码"],"UI-CLOUD-SHARE-AGAIN":["继续分享"],"UI-CLOUD-REFRESH-SHARES":["刷新"],"UI-CLOUD-PROFILE-NOTE":["登录后可跨设备管理工坊作品与角色分享。"],"UI-CLOUD-NICKNAME-SECTION":["修改昵称"],"UI-CLOUD-PASSWORD-SECTION":["修改密码"],"UI-CLOUD-ACCOUNT-SIGNED-IN":["已登录"],"UI-WS-PUBLISH-TITLE":["发布到创意工坊"],"UI-WS-PUBLISH-EDIT-TITLE":["编辑工坊作品"],"UI-WS-PUBLISH-SUBMIT":["发布到工坊"],"UI-WS-EDIT-SUBMIT":["保存修改"],"UI-WS-KIND-LABEL":["作品类型"],"UI-WS-TITLE-LABEL":["标题"],"UI-WS-SUMMARY-LABEL":["简介"],"UI-WS-TAGS-LABEL":["标签（逗号分隔）"],"UI-WS-PROFESSION-LABEL":["职业（可选）"],"UI-WS-SOURCE-LABEL":["要发布的内容"],"UI-WS-SEND-SKILL":["发到工坊"],"UI-WS-SEND-ITEM":["发到工坊"],"UI-WS-SEND-FORMAT":["发到工坊"],"XC-01":["角色数据保存在本地，请注意备份。"],"XC-02":["时隙卡册需要 JavaScript 才能运行，请在浏览器设置中允许后刷新。"],"XC-03":["管理角色"],"XC-04":[""],"XC-05":[""],"XC-06":["请启动时隙卡册后端，再访问它提供的网页地址。"],"XC-07":[""],"XC-08":[""],"XC-09":["请确认时隙卡册后端已启动，并通过后端地址访问（默认 http://127.0.0.1:8787/）后重新连接。"],"XC-10":["无法连接后端服务，请确认后端已启动后重试。"],"XC-11":["这个角色已在别处更新，当前修改尚未保存。请刷新页面读取最新版本后再编辑。"],"XC-12":["后端已找不到这个角色，可能已在其他终端删除。请刷新页面。"],"XC-13":["修改尚未保存 · 点击查看原因"],"XC-14":["所有角色都保存在角色卡后端数据库中，切换或新建角色不会丢失已保存的修改。"],"XC-15":["清空浏览器站点数据不会删除角色，建议常用顶栏「导出」保存 JSON 备份。"],"XC-16":["已导入「{角色名}」并保存为新角色。"],"XC-17":["当前修改尚未保存，已取消导入。请稍后重试。"],"XC-18":["当前修改尚未同步，已取消{动作}。请稍后重试。"],"XC-19":["无法打开系统打印，请先导出角色备份再试。"],"CF-01":["删除「{名字}」会同时移除它的 {额外法术数量} 个额外法术和 {效果数量} 条效果！"],"CF-02":["「{名字}」将不再由此来源给予。","「{名字}」将永久从这张角色卡中移除（真的很久！）。"],"CF-03":["「{技能名}」将永久从这张角色卡中移除（真的很久！）。"],"CF-04":["这条记录的经历与收获都会被永久移除（真的很久！）。"],"CF-05":["「{特性名}」会从这张角色卡中永久移除（真的很久！）。"],"CF-06":["「{物品名}」会从{背包或仓库}中永久移除（真的很久！）。"],"CF-07":["「{名字}」会从{人脉或怨缠}中永久移除（真的很久！）。"],"CF-08":["将永久删除「{角色名}」（真的很久！）。建议先导出角色备份。"],"GEN-01":["请先点选要填写的来源或当前值输入框，再点击引用名。"],"GEN-02":["复制失败，请手动选中文字复制。"],"OV-01":["当前智力 / 智力上限，点击查看属性明细"],"OV-02":["搜索技能名、栏目、备注或特征；回车查找"],"OV-03":["技能写入后，可以按名称、栏目、备注或特征查找，再也不用翻遍整张表了！"],"OV-04":["文学、医学、神秘学……把你的知识都记下来吧！"],"OV-05":["记录会按时间保存在「基础档案」"],"OV-06":["到「基础档案」写下经历与收获，这里会显示最近三条记录。"],"OV-07":["到「基础档案」选择故乡、职业、种族与职能，让这张角色卡被填满吧。"],"OV-08":["点击调整当前智力，或短休、长休恢复。"],"OV-09":["已消耗 {已消耗点数} · 点击调整"],"OV-10":["汇总自「属性成长」"],"OV-11":["所有命中数值实时合计"],"OV-12":["金色数字为天赋值，会自动计入属性值",""],"PR-01":["等级与职业选择会驱动整张角色卡的自动计算。"],"PR-02":["职业与子职业特性会按等级自动列入「特性能力」。"],"PR-03":["选择子职业后会自动显示相应子职业特性；职业核心在技能页下方。"],"PR-04":["填写等级后才会显示自动特性。"],"PR-05":["选择职业与等级后，会自动计算生命与精神力的职业加成，并按等级汇总职业特性。"],"PR-06":["你的冒险者叫什么？"],"PR-07":["PL 的名字"],"PR-08":["选填"],"PR-09":["选填"],"PR-10":["选择故乡\n选择战职\n选择子职业\n请先选择职业"],"PR-11":["选择职业后显示"],"PR-12":["让人记住你的样子","花几分钟想一想其模样以及平时的行为习惯，如果你足够细致的话，还可以考虑设计一些服装风格和爱好之类的。"],"PR-13":["从何而来，为何启程","描述你角色的背景，完善并补充这个人物的过去，讲一个简短的故事来把这些信息串联起来，让你的角色立体形象起来。\n你可以在这个环节好好地从头梳理一编已经确定的信息，想一想这些内容分别对你的角色造成了什么样的影响，来一点点明确你的角色究竟是什么样子，如果这个过程中你发现其中有些细节难以自圆其说，又或者不太符合你想要的角色，你也可以再重新调整一次其中的某些选择。"],"PR-14":["发生了什么？遇见了谁？\n获得了什么？学到或失去了什么？"],"PR-15":["把「发生了什么」和「因此得到了什么」记下来。最近的三条会出现在概览里，其余记录也会随时间保留。"],"PR-16":["还没有冒险记录。添加第一条，记下这次旅程。"],"IMG-01":["可上传多张角色立绘或外貌参考图，自动压缩后存入本地角色库；任选一张即可裁剪设为角色头像。"],"IMG-02":["拖动图片调整位置，拖动滑块或滚动滚轮缩放；圆形框内即为最终显示的头像构图。"],"CLOUD-01":["使用邮箱、密码和昵称注册并登录云端账号；登录后可跨设备管理工坊作品与角色分享。","登录令牌只保存在本机浏览器中；角色卡数据仍保存在本机角色库中。"],"CLOUD-02":["分享会生成 6 位分享码与只读网页链接，可在另一台设备用分享码导入当前角色。","选择「覆盖更新原分享码」会让旧链接指向最新角色内容；选择「生成新分享码」会创建新的链接。"],"CLOUD-03":["输入 6 位分享码或粘贴完整链接即可导入；无需登录云端账号，会在本机创建一张新角色卡并自动切换。","如果分享卡带有头像与立绘，会一并还原到新角色。"],"UI-UPD-TITLE":["版本与热更新"],"UI-UPD-EYEBROW":["ABOUT & UPDATES"],"UI-UPD-BUTTON-TITLE":["查看版本与检查更新"],"UI-UPD-CHECK":["立即检查更新"],"UI-UPD-CHECKING":["正在检查更新…"],"UI-UPD-RELOAD":["立即刷新生效"],"UI-UPD-RELOADING":["正在刷新以应用新补丁…"],"UI-UPD-RELOAD-FAILED":["当前环境无法自动刷新，请手动刷新页面后重试。"],"UI-UPD-LATER":["稍后"],"UI-UPD-DOWNLOAD":["前往下载"],"UI-UPD-IGNORE":["忽略"],"UI-UPD-IGNORED":["已忽略这个安装包版本"],"UI-UPD-ROLLBACK":["回退到安装包内置版本（清除热更）"],"UI-UPD-ROLLBACK-DONE":["已清除热更新，正在重新加载安装包内置版本…"],"UI-UPD-ROLLBACK-UNAVAILABLE":["当前环境不支持清除热更新。"],"UI-UPD-CLIENT-VERSION":["客户端版本"],"UI-UPD-RUNTIME":["当前运行前端"],"UI-UPD-HOTFIX-STATUS":["热更新状态"],"UI-UPD-PLATFORM":["运行平台"],"UI-UPD-NOTES-TITLE":["更新说明"],"UI-UPD-NOTES-EMPTY":["检查更新后可在这里查看最新补丁与安装包的更新说明。"],"UI-UPD-BANNER-HOTFIX":["新补丁已就绪"],"UI-UPD-BANNER-INSTALLER":["发现新安装包"],"UI-UPD-CHECK-FAILED":["检查更新失败："],"UI-UPD-CHECKING-BUSY":["正在检查更新，请稍候…"],"UI-UPD-LATEST":["当前已是最新版本。"],"UI-UPD-READY-NOTICE":["新补丁已就绪，刷新后生效。"],"UI-UPD-INSTALLER-NOTICE":["发现新版本安装包，可前往下载页获取。"],"UI-UPD-NO-HOTFIX":["未启用热更新"],"UI-UPD-NO-HOTFIX-NOTE":["当前环境不支持热更新（以安装包内置版本运行）"],"UI-UPD-FOOT-NOTE":["热更新安装包只包含前端资源，角色数据保存在本机后端。"],"UPD-01":["更新检查只读取公开的版本清单，不会上传角色卡或账号信息。"],"UPD-02":["新补丁已下载并通过校验，刷新页面即可生效；刷新前当前内容会自动保存。"],"UPD-03":["发现新的安装包版本，请前往发布页下载安装；本地角色数据不会受影响。"],"UPD-04":["选择忽略后，本次安装包版本不再重复提醒；仍可在「版本与热更新」中手动检查。"],"UI-SK-PAGE-EYEBROW":["SKILL LIST"],"UI-SK-PAGE-TITLE":["技能列表"],"UI-SK-ADD":["添加技能"],"UI-SK-FIRST":["添加第一项技能"],"UI-SK-PARSE":["粘贴技能原文解析"],"UI-SK-REPARSE":["粘贴原文重新解析"],"UI-SK-PARSE-TITLE-CREATE":["粘贴技能原文，解析成技能栏目"],"UI-SK-PARSE-TITLE-APPLY":["粘贴原文，重新解析这项技能"],"UI-SK-PARSE-BTN":["解析原文并预览"],"UI-SK-REPARSE-BTN":["重新解析原文"],"UI-SK-CONFIRM-CREATE":["确认创建技能"],"UI-SK-CONFIRM-OVERWRITE":["覆盖名称与栏目"],"UI-SK-PICKER-TITLE":["要添加哪一种技能？"],"UI-SK-PICKER-PARSE":["粘贴原文解析"],"UI-SK-PICKER-PARSE-AUTO":["粘贴技能原文解析（自动识别职业）"],"UI-SK-CLEAR-FILTER":["清除搜索与筛选"],"UI-SK-FILTER-ALL":["全部"],"UI-SK-FILTER-FAV":["收藏"],"UI-SK-CORE-TITLE":["职业核心"],"UI-SK-CORE-SUMMARY":["职业核心 · 法术基盘"],"UI-SK-MAGIC-KIT":["职业核心 · 魔法基盘"],"UI-SK-MAGIC-KIT-SUB":["法术基盘 · 标志物栏"],"UI-SK-MAGIC-KIT-KICKER":["CLASS CORE · 职业核心／法术基盘"],"UI-SK-WORKSHOP-TITLE":["为法术基盘装上标志物"],"UI-SK-ADD-CORE-MARKER":["记录核心标志物"],"UI-SK-ADD-MARKER":["添加普通标志物"],"UI-SK-ADD-BLANK-MARKER":["添加空白标志物"],"UI-SK-PASTE-MARKER-ADD":["粘贴原文添加标志物"],"UI-SK-PASTE-MARKER-RAW":["粘贴标志物原文 · 解析简介与分条效果"],"UI-SK-PASTE-MARKER-TITLE":["粘贴标志物原文，自动分出简介与效果栏"],"UI-SK-PARSE-MARKER-BTN":["解析标志物原文并预览"],"UI-SK-APPLY-MARKER-RAW":["应用原文到当前标志物"],"UI-SK-MARKER-LIST-TITLE":["标志物栏"],"UI-SK-MARKER-ADD-EFFECT":["添加一条效果"],"UI-SK-MARKER-EFFECTS-TITLE":["标志物效果"],"UI-SK-MARKER-GRANTS-TITLE":["标志物给予的额外法术"],"UI-SK-GRANT-EFFECT-MAGIC":["给魔法的效果"],"UI-SK-GRANT-EFFECT-FEATURE":["加强特定特征的法术"],"UI-SK-GRANT-EFFECT-CASTING":["影响施法本身的效果"],"UI-SK-ADD-GRANT-BLANK":["空白自填法术"],"UI-SK-UNLINK":["转为自填副本"],"UI-SK-LINK-OFFICIAL":["链接官方技能库"],"UI-SK-LINK-BTN":["链接所选法术"],"UI-SK-LINK-TITLE":["从官方技能库链接一个或多个法术"],"UI-SK-MARKER-PASTE-SPELL-TITLE":["粘贴技能原文，解析成标志物额外法术"],"UI-SK-CONFIRM-MARKER-SPELL":["确认加入标志物额外法术"],"UI-SK-MAGIC-BASE-TITLE":["法术基盘"],"UI-SK-MARKER-EDIT-CORE":["编辑核心标志物"],"UI-SK-MARKER-EDIT":["编辑标志物"],"UI-SK-DELETE-CORE-MARKER":["移除核心标志物"],"UI-SK-DELETE-MARKER":["删除标志物"],"UI-SK-PIN":["置顶"],"UI-SK-PINNED":["已置顶"],"UI-SK-EQUIP":["装配"],"UI-SK-EQUIPPED":["已装配"],"UI-SK-DELETE":["删除技能"],"UI-SK-COPY":["复制技能"],"UI-SK-FAVORITE":["收藏"],"UI-SK-FAVORITED":["已收藏"],"UI-SK-EFFECTS-TITLE":["本技能提到的数值"],"UI-SK-ADD-CALC":["添加算式"],"UI-SK-ADD-BONUS":["添加属性加成"],"UI-SK-AUTO-APPLY-BONUS":["自动应用属性加成"],"UI-SK-RESTORE-AUTO":["恢复自动识别"],"UI-SK-DELETE-EFFECT":["删除"],"UI-SK-SHORT-REST":["短休 · 恢复已消耗的一半"],"UI-SK-LONG-REST":["长休 · 回满"],"PG-01":["按名称、技能栏目、备注或特征查找；多个关键词用空格分隔。装配、栏位上限与代价查看集中在页面下方的「职业核心」。"],"PG-02":["搜索名称、栏目、备注或特征…"],"PG-03":["搜索名称、全部栏目与备注。","{关键词数量} 个关键词同时匹配"],"PG-04":[""],"PG-05":["还没有技能。请先添加一项。"],"PG-06":["没有匹配的技能。试试减少关键词，或清除搜索与筛选后重试。"],"PG-07":["多个关键词会同时匹配名称、全部技能栏目、效果、备注和标签；可以减少关键词再试。"],"PG-08":["可以尝试缩短关键词、搜索某个原表栏目的内容，或清除筛选查看全部技能。"],"PG-09":["高亮仅标出搜索命中；详情直接编辑。"],"DT-01":["来自「{来源名}」· 不占据法术位"],"DT-02":["所属标志物未装载；暂不可用。\n点击取消置顶。\n点击置顶。"],"DT-03":["取消装配后，这项技能暂不生效。\n装配后生效，并在技能列表置顶。"],"DT-04":["来自法术基盘的额外法术，不占法术位。"],"DT-05":["所属标志物「{来源名}」未装载，这条法术暂不可用。"],"DT-06":["已取消置顶。到技能列表点「置顶」恢复。"],"DT-07":["给这条额外法术起个名字","栏目只读同步自官方技能库；转为自填副本后即可修改。","已整理为八个可编辑的法术栏目，可直接修改。","官方技能库暂未找到这条链接，当前显示加入时的缓存副本；目录可能已更新。"],"DT-08":["栏目为官方技能库只读缓存；只可以编辑个人备注。","只保存在这张角色卡，与八个法术栏目分开。","请输入备注……","修改已自动保存"],"DT-09":["技能类型由职业决定，各栏目分别保存。\n给这项技能起个名字\n修改已自动保存到这张角色卡"],"FL-01":["（用逗号或顿号分隔）"],"FL-02":["原表「描述」栏目\n支持换行\n原表备注栏目"],"FL-03":["只保存在这张角色卡，与上方原表栏目分开。\n请输入备注……"],"FL-04":["专属灵术已持有 {已持有} / {持有上限}","计入通用灵术的生效上限"],"FL-05":["填写本次实际支付的点数（0–{可变上限}）。","0"],"FL-06":[""],"CC-01":["这里记录所选职业的核心规则、选项与成长。选择职业后会自动带出核心名称。"],"CC-02":["记录「{核心名}」的形态、效果、当前状态……","先选择职业，这里会显示对应核心名称。"],"LD-01":["先到「基础档案」选择战职并填写等级，对应的技能栏位与代价规则才会生效。\n当前职业「{职业名}」暂无专门的技能栏位与代价规则。"],"LD-03":["精神力上限不足：技能代价共需 {需支付}，扣减前上限为 {支付前上限}。请调低契约「代偿」或魂技「铸造魂力」，或提高精神力上限。","生命值上限不足：技能代价共需 {需支付}，扣减前上限为 {支付前上限}。请调低相关「代偿」，或提高生命值上限。"],"LD-05":["{属性名}被代偿扣减后低于 0（{总值}），无法承担这项代价。","{属性名}被代偿扣减后为 {总值}，低于 0。请调低相关技能的{属性名}代价，或提高{属性名}。"],"LD-06":["「{技能名}」的{字段名}中有无法自动识别的文字：{片段}。这部分暂未计入上限扣减，请对照原表确认。"],"LD-07":["已装配武技 {已装配} 项，超过上限 {上限} 项。请在技能列表点击「已装配」取消多余武技。"],"LD-08":["已装配魔法 {已装配} 项，超过当前法术位 {上限} 个。请取消多余魔法，或提高法术位加值。"],"LD-09":["已装载普通标志物 {已装载} 个，超过上限 {上限} 个。请到页面下方「职业核心 · 魔法基盘」取消多余标志物的装载。"],"LD-10":["已装配预存序列 {已装配} 项，超过终端栏位 {上限} 个。请在技能列表取消多余装配，或提高终端栏位。"],"LD-11":["当前生效的通用灵术 {已生效} 项，超过上限 {上限}（{等级} 级的一半向下取整）。请取消多余装配。"],"LD-12":["当前持有的专属灵术 {已持有} 项，超过持有上限 {上限}。请在技能详情把多余项改为「通用灵术」，或删除多余的原创灵术。"],"LD-13":["同时生效的武技不能超过武者等级（当前上限 {上限}）。超出时，在技能列表点「装配」选择生效项；通常在长休时重新安排携带。"],"LD-20":["{解锁等级}级起获得个人战术终端；连接 x 能量后默认提供 {默认栏位} 个预存序列栏位。栏位容量只由终端决定，不按等级额外增加。更高级终端由剧情或任务获得，用 ＋／－ 修改容量。超出容量的已学序列会保留为未装配，可在技能列表点「装配」选择生效项。","{解锁等级}级起可从导师处购得个人战术终端，连接 x 能量后获得预存序列栏位；当前 {等级} 级，尚无终端栏位。拿到更高级终端后用 ＋／－ 修改容量。超出容量的已学序列会保留为未装配，可在技能列表点「装配」选择生效项。"],"LD-23":["3级起可原创专属灵术，每项含一个被动效果和一个主动效果；持有上限为异能者等级的一半，向下取整（当前 {专属上限}）。\n4级起可学习通用灵术，同时生效上限为等级的一半（当前 {通用上限}）。超出的已学灵术仍可保留，把想生效的装配起来即可。通常在长休时重新安排携带的灵术。\n在技能详情上方的「灵术归类」切换通用／专属。"],"LD-28":["学习契约书要支付「代偿」：精神力或生命值按技能详情「代偿」栏的数值，直接从对应上限扣除。"],"LD-30":["学会血契后想要要改用生命值支付，直接把技能「代偿」栏的「精神力」改成「生命值」（如 25精神力 → 25生命值）即可；改回同理。\n属性代偿（如体质、意志）也按原文自动扣减；可变代偿在技能详情的「本次实际投入」填写。"],"LD-35":["铸造魂力从精神力上限中一次性扣除；铸造完成后，使用这些魂技不再消耗魂力。\n已掌握魂技的铸造魂力总和不能超过自身精神力上限。从官方库加入时会检查，超限将拦截；手工填写的超限代价会持续警告，请检查技能详情的「铸造魂力」栏。"],"DY-05":["无法把法术位加值改为 +{请求值}：法术位将只剩 {新上限} 个，当前已装配 {已装配} 项魔法。请先取消多余装配。","科技战士{解锁等级}级起可从导师处购得个人战术终端；当前还没有终端栏位。","法术位放不下已装配的 {已装配} 项魔法：改为 +{请求值} 后只剩 {新上限} 个。请先取消多余装配。"],"MAG-01":["法术基盘由底板、核心标志物和普通标志物组成。底板提供法术位加值，标志物提供额外法术与效果。额外法术不占据法术位。标志物效果只按原文提醒，是否生效、如何结算请你自己裁定。"],"MAG-02":["给魔法的效果：只显示在该标志物给予的额外法术上；标志物卸下后不可用。\n加强特定特征的法术：按「适用检索」匹配法术特征或法术名称；填法术名也算命中。\n影响施法本身的效果：直接显示在所有法术旁，无需匹配；是否适用由你自行判断。\n未选择类型前，不显示在对应法术旁。\n标志物效果提醒只是个提示，目前不会自动修改难度之类的东西。"],"MAG-03":["法术位 = 魔法师等级 + 加值；加值可以手填（0–99），手填后不随底板预设变化。","常见底板预设：其他 +0、魔导书型 +3、沙盘型 +5、水晶球型 +3、权杖型 +3。尚未手填时随底板带出预设；手填后不再随底板改变。其他底板附赠效果请自行记录。\n可装配项数等于当前法术位；已学超出的保留为未装配，在技能列表点「装配」选择生效。额外法术不占法术位，也不计入装配数。"],"MAG-04":["魔法师3级起可构造随身法术基盘；当前等级没到，你可以先在这里记录一下灵感？"],"MAG-05":["还没有标志物。先记录核心标志物或添加普通标志物；每个标志物可记录简介、分条效果与额外法术，也可以粘贴原文自动整理。"],"MAG-06":["核心 · 始终生效\n已装载 · 额外法术可用并默认置顶，效果提醒生效\n未装载 · 记录保留；额外法术不可用，效果提醒暂停\n核心标志物不占普通栏位；普通标志物容量上限为 {当前上限} 个。"],"MAG-07":["请输入名称\n请输入名称\n请输入品质\n请输入简介\n请输入备注"],"MAG-08":["更新名称、品质、简介并追加效果；每条效果由你选择类型，作为对应的提醒。\n还没有效果记录。粘贴标志物原文可自动分条，再为每条选择效果类型。"],"MAG-09":["选择效果类型…\n每条效果都要选类型：给魔法／加强特定特征／影响施法本身；未选前不显示。\n适用检索（特征或法术名，顿号分隔；必填）\n请输入特征\n把原文中这一条效果抄在这里，可换行。\n移除这条效果记录（立即生效）"],"MAG-10":["还没有给予的额外法术。可从原文解析、链接官方技能库或空白自填；加入后出现在技能列表，与普通法术一起检索。"],"MAG-11":["这些法术由标志物直接给予，默认置顶、不占法术位，并入技能列表统一检索与管理；点条目可查看或编辑。\n此标志物未装载：额外法术不可用、不置顶，效果提醒暂停。重新装载后恢复。"],"MAG-12":["由标志物「{名称}」给予；该标志物未装载时不可用。\n由核心标志物「{名称}」给予，始终生效。\n标志物效果提醒 · 仅按原文提示，不自动改数值。\n影响施法本身的效果（显示在所有法术旁，无需匹配；是否适用由玩家按原文判断）"],"MAG-13":["这条链接法术没有可显示的栏目；可点「转为自填副本」后补写。\n官方技能库暂未找到这条链接，当前显示加入时的缓存副本。可继续查看，或转为自填副本。"],"MAG-14":["额外法术 {总数} 项已并入技能列表，其中当前生效 {生效数} 项；\n当前生效的效果记录 {生效数} 条。"],"PD-01":["粘贴一个完整法术的原文，会自动识别为八个栏目；兼容「施法难度／施放难度」「前提条件」「PS」等写法。解析后可逐栏修改。\n仅在本地解析，不联网，不自动加入技能列表；〖相关法术〗／PS 等归入「相关法术&备注」。"],"PD-02":["粘贴原文后点「解析原文并预览」。\n解析后可编辑，确认后加入。\n保存为自填法术；已识别全部栏目，请核对后加入。\n解析提示（可继续修改）：未识别到法术名称，请在预览中补填；未识别到特征行可手填或留空，未识别到效果正文请检查原文；未识别到释放难度时会按「施法难度／施放难度」尝试识别。\n加入后可在标志物栏继续修改；不占法术位。"],"MD-01":["粘贴标志物原文，可识别标准「品质／类型／简介／放置效果」格式，也兼容旧卡的无标题、无编号或「放置后……」写法，一次可识别多个。自动分条后，每条效果由你选择类型。\n仅本地解析；在预览中确认后才会应用到当前标志物。"],"MD-02":["从原文识别，可修改。\n外观、由来等简介；不会包含下方效果条目。\n每条效果都要选类型：给魔法／加强特定特征／影响施法本身；程序不猜类别，也不改数值。\n请选择效果类型…\n适用检索（必填；特征或法术名，顿号分隔）\n请输入特征\n效果原文（可修改；原文编号会自动去除）\n移除这条待录入效果\n没有识别到效果条目。可修改原文后重新解析，或点「添加一条效果」手动补；程序会尝试识别「放置效果：」编号列表和「放置后……」写法。\n解析提示（可继续修改）：未识别到标志物名称请在预览中补填；未识别到简介可手填或留空；未识别到效果条目时，原文带「放置效果：」编号列表或「放置后……」会自动归入效果栏。\n识别到 {数量} 个标志物，请选择本次录入的一个：切换只预览对应结果，各候选项的修改互不影响。\n已选 {数量} 项；应用后将更新名称、品质、简介并追加 {数量} 条效果；效果仅作分类与提醒，不改数值。\n写入当前标志物会更新基础信息并追加效果，不会删除原有内容。"],"MD-03":["请先粘贴标志物原文，再点解析。\n解析完成：识别到 {标志物数量} 个，当前预览「{名称}」有 {效果数} 条效果；请逐条选择类型后应用。\n未识别到标志物内容，请检查原文。\n请先填写标志物名称；原文无标题时可在预览第一条手动补填。\n请为第 {序号} 条效果选择类型：给魔法的效果／加强特定特征的法术／影响施法本身的效果。\n第 {序号} 条是「加强特定特征的法术」，请填写适用检索。\n已将原文应用到「{名称}」：更新名称、品质与简介，追加 {数量} 条效果。未识别到效果时可稍后手动添加。"],"MAG-15":["正在读取官方技能库… 连接后端取得魔法师法术目录后即可勾选链接。\n官方魔法 {数量} 条 · 可多选；已在本栏的法术不能重复链接。\n搜索官方魔法师法术名、特征或栏目内容…\n被选中的官方魔法会作为链接，保存到底板或当前标志物给予的额外法术中，加入后立即进入技能列表。栏目显示官方库内容，官方库暂缺时用加入时的缓存兜底；要修改栏目，在技能详情转为自填副本。额外法术不占法术位。\n已选 {数量} 个待链接官方法术；加入后成为当前底板／标志物的额外法术，不占法术位。"],"MAG-16":["已新增核心标志物。可粘贴原文自动解析，也可手动填写。\n已添加普通标志物并默认装载，可在右侧填写或粘贴原文解析。\n已添加普通标志物；当前已装载 {已装载}/{上限}，新标志物暂未装载，可点「装载」。\n无法装载：普通标志物已达上限 {已装载}/{上限}。请先卸下一个已装载标志物；核心不占此栏位。\n已装载「{名称}」：额外法术恢复可用并置顶，效果提醒生效。\n已卸下「{名称}」：记录保留，额外法术暂不可用，效果提醒暂停。\n核心标志物只能有一个，已为你选中现有核心。\n没有新的可链接官方魔法：所选法术都已在本栏。\n已链接 {数量} 个官方魔法：{名单}。它们已加入技能列表，不占法术位。"],"MAG-17":["未修改：法术位加值改为 +{请求值} 后只剩 {新上限} 个，放不下已装配的 {已装配} 项魔法。请先取消多余装配。\n未切换：按新底板计算只有 {新上限} 个法术位，放不下已装配的 {已装配} 项魔法。请先取消多余装配，或提高法术位加值。\n无法置顶「{法术名}」：它来自尚未装载的标志物「{标志物名}」。请到页面下方「职业核心 · 魔法基盘」装载。"],"SC-01":["武者：以气劲、身法与体魄施展的近战武学。\n科技战士：以等级、自身条件与设备需求为门槛的 x 能量能力。\n契约人：以代偿与约束为代价、通过刻印订立的契约。\n魔法师：标注施法时间、距离、条件、释放难度与持续时间的法术。\n异能者：以学派与学习条件区分、兼有被动与主动效果的灵术。\n秘器师：以品质、来源、铸造魂力、消耗与冷却等记录栏目的魂技。"],"SC-02":["特征＝例：基础、内功\n描述＝这项武技的背景、定位与整体特点……\n需求＝学习或使用条件；没有就填「无」\n被动效果＝没有可留空；有则写清触发条件与效果\n主动效果＝主动施展的动作、消耗与效果……\nps＝原表 ps 的补充说明（可留空）","等级＝例：lv3\n自身需求＝例：生命值上限 300\n设备需求＝例：生体变压器\n效果＝这项预存序列的完整效果……\nps＝原表 ps 的补充说明（可留空）","代偿＝例：25精神力\n约束＝例：不可进入恐惧状态 / 无\n描述＝契约的具体效果与说明……\nps＝原表 ps 的补充说明（可留空）","特征＝例：传承、元素、信仰\n施法时间＝例：1动作\n施法距离＝例：100米\n其他条件＝例：无 / 保持专注\n释放难度＝例：22\n持续时间＝例：立即\n效果＝这项魔法的施法效果……\n相关法术&备注＝相关法术、变体与备注（可留空）","特征＝例：通用、基础\n学习条件＝例：至少上过一次战职课程\n学派＝例：碎律灵术\n被动效果＝没有可留空；有则写清触发条件与效果\n主动效果＝主动施放的动作、消耗与效果……\nps＝原表 ps 的补充说明（可留空）","品质＝例：绿 / 蓝\n特征＝例：杀伐、荣光\n来源＝例：剑\n铸造魂力＝例：50\n消耗＝例：无 / 1 枚普通碎灵\n冷却＝例：无 / 3 回合\n效果＝这项魂技的完整效果……\nps＝原表 ps 的补充说明（可留空）"],"SP-01":["粘贴一条完整的技能原文，会按照你选择的职业的栏目自动拆分。","一次粘贴一条技能。如果出现未识别的标签会留在正文里。"],"SP-03":["已识别为{职业}。","可能是{职业}，请确认；不对可在下拉里改选后重新解析。","没能从标签认出职业，请先在下拉里选择。"],"SP-04":["已识别全部栏目，请核对。"],"SP-05":["确认后创建一项新技能；自动装配规则与平时添加技能相同。","确认后会覆盖名称与栏目；个人备注、收藏、装配状态和已保存的算式修改保持不变。"],"AT-01":["这里列出这项技能原文提到的角色数值与识别出的算式。算式会自动识别常见句式，识别不对时可以直接改写；属性加成单独列在下面，只有「被动效果」里明确写自身且没有条件的句子会自动生效。"],"AT-02":["自动识别","已手动修改","自填","无法计算"],"AT-03":["未自动生效："],"AT-04":["应用到角色"],"AT-05":["有 {数量} 条已保存的算式修改在原文中找不到对应片段。","清除这些修改"],"AT-06":["备注这行算式是什么"],"AT-07":["移除"],"AT-08":["恢复自动识别"],"AT-09":["这项技能当前没有生效（未装配或非本职），属性加成不会应用。"],"AT-10":["已关闭这项技能的属性加成。"],"AT-11":[""],"AT-12":["添加算式","添加属性加成"],"AT-13":["属性加成","算式"],"BN-01":["只自动应用「被动效果」栏里明确写自身、没有条件和时限的句子。主动效果、带条件、只对某类技能生效或加给别人的句子只列为提醒。每条加成都可以单独开关，这里是总开关。","自动应用属性加成"],"BN-04":["来自技能「{技能名}」的属性加成。"],"BN-05":["技能属性加成："],"BN-06":["技能加成「{技能名}」的算式有误：{原因}；这一行暂按 0 计。"],"AT-14":["已删除"],"AT-15":["删除"],"AT-16":["识别到的效果文本"],"UI-TR-PAGE-TITLE":["特性能力"],"UI-TR-PAGE-EYEBROW":["TRAITS & ABILITIES"],"UI-TR-IMPROVE-PROFILE":["完善职业与等级"],"UI-TR-GO-PROFILE":["去填写职业与等级"],"UI-TR-SEC-AUTO":["职业特性"],"UI-TR-SEC-SUB":["子职业特性"],"UI-TR-SEC-ROLE1":["额外战场职能 1"],"UI-TR-SEC-ROLE2":["额外战场职能 2"],"UI-TR-SEC-CUSTOM":["自选特性"],"UI-TR-ADD-CUSTOM":["添加自选特性"],"UI-TR-ORIGIN-REF":["故乡特性参考"],"UI-TR-ORIGIN-GO-PROFILE":["去基础档案选择故乡 →"],"UI-TR-AUTO-HELP":["自动特性说明"],"UI-TR-RECORD":["收录到自选特性"],"UI-TR-RECORDED":["已收录"],"UI-TR-ORIGIN-GROUP-TITLE":["故乡「{名称}」特性参考"],"UI-TR-ORIGIN-REQUIRED":["必获特性"],"UI-TR-ORIGIN-IDENTITY":["身份特性 · {名称}"],"UI-TR-TAB-ORIGIN":["故乡参考"],"UI-TR-MY-NOTE":["我的备注"],"TR-01":["职业与子职业特性随等级自动汇总；故乡特性可参考并一键收录，自己的备注随角色卡保存。"],"TR-02":["对应原表可手动填写的特性栏：可收录故乡参考，也可补充规则允许自选、或自动汇总未覆盖的能力。","自动特性依据基准规则表，按职业与等级（含通用特性）、认证方向及专业部门、战场职能阶段整理。若与规则书或旗子裁定不一致，以后者为准；备注只保存在本角色卡。"],"TR-03":["特性名称\n写明触发条件、具体效果与限制…\n分支选择、使用次数或自己的提醒…\n记录这张角色卡的补充：已选分支、当前效果或限定条件…"],"TR-04":["还没有自选特性。已选故乡时，可从故乡特性参考一键收录；也可点下方按钮，手动写下种族或规则允许自选的能力。\n当前等级尚未解锁这一职业的特性。\n请先在「基础档案」填写职业等级，自动特性会随等级显示。\n填写等级后，会显示该认证方向与专业部门的相关特性。\n当前等级尚未解锁这一子职业的特性。\n未能为这个战场职能方向列出可自动显示的特性，请核对方向名称，或直接查阅规则书。"],"TR-05":["来自「{故乡名}」。展开查看效果，点「收录」写入自选特性；是否可选、如何取舍以原表和旗子说明为准。\n原表未为这个故乡列出可参考的特性；可直接使用「自选特性」或查阅规则书。\n还没有选择故乡。选择后，这里会列出原表对应的故乡特性，可一键收录到自选特性。\n先在「基础档案」选择职业并填写等级，这里会按等级列出职业特性与通用特性；选择子职业或额外战场职能后，也会出现对应的特性组。\n已将「{特性名}」收录到自选特性，可继续补充备注。"],"OR-01":["选择「异变」故乡后，获得特性「日常与非常的界限」。","再从当前身份（平民、执法者或变异体）对应的三个特性中选择 1 项。","最后从「俗世」与「异界」的特性中各选 1 项。"]};</script>
   <script>/* ==========================================================================
    时隙卡册 · 云端客户端 (Cloudflare Worker API)
    - 独立模块：localStorage 只保存云端登录态（token + user 摘要）以及本机角色 ID → 分享码映射。
@@ -8076,6 +8164,9 @@ window.TIME_SPACE_REFERENCE = {"baseline":"全时空领域空白角色卡正式�
   const API_PREFIX = '/api/cloud/v1';
   const SHARE_CODE_RE = /^[ABCDEFGHJKLMNPQRSTUVWXYZ23456789]{6}$/;
   const REQUEST_TIMEOUT_MS = 20000;
+  const UPDATE_MANIFEST_PATH = '/updates/manifest.json';
+  const UPDATE_TIMEOUT_MS = 10000;
+  const INSTALLER_DISMISS_KEY = 'shixi-codex:dismissed-installer:v1';
 
   function getStorage() {
     try {
@@ -8523,6 +8614,119 @@ window.TIME_SPACE_REFERENCE = {"baseline":"全时空领域空白角色卡正式�
     return getBase() + '/p/' + encodeURIComponent(normalized);
   }
 
+  // ---------- Frontend updates (hotfix / installer) ----------
+
+  function getFetchImpl() {
+    if (typeof window !== 'undefined' && typeof window.fetch === 'function') return window.fetch.bind(window);
+    if (root && typeof root.fetch === 'function') return root.fetch.bind(root);
+    return null;
+  }
+
+  function parseVersionParts(value) {
+    const text = String(value === undefined || value === null ? '' : value).trim().replace(/^v/i, '');
+    const match = /^(\d+)(?:\.(\d+))?(?:\.(\d+))?(?:\+(\d+))?/.exec(text);
+    if (!match) return [0, 0, 0, 0];
+    return [Number(match[1]) || 0, Number(match[2]) || 0, Number(match[3]) || 0, Number(match[4]) || 0];
+  }
+
+  function compareVersions(a, b) {
+    const left = parseVersionParts(a);
+    const right = parseVersionParts(b);
+    for (let index = 0; index < 4; index += 1) {
+      if (left[index] > right[index]) return 1;
+      if (left[index] < right[index]) return -1;
+    }
+    return 0;
+  }
+
+  async function fetchWithTimeout(url, options, timeoutMs) {
+    const fetchImpl = getFetchImpl();
+    if (!fetchImpl) throw makeError('当前环境不支持网络请求，无法检查更新。', { code: 'network_error' });
+    const controller = typeof AbortController === 'function' ? new AbortController() : null;
+    const timer = controller ? setTimeout(() => { try { controller.abort(); } catch (error) { /* ignore */ } }, timeoutMs) : null;
+    try {
+      return await fetchImpl(url, { ...options, signal: controller ? controller.signal : undefined });
+    } catch (error) {
+      const aborted = Boolean(error && (error.name === 'AbortError' || error.code === 20));
+      throw makeError(aborted ? '更新服务响应超时，请稍后重试。' : '无法连接更新服务，请检查网络后重试。', {
+        code: aborted ? 'timeout' : 'network_error',
+      });
+    } finally {
+      if (timer) clearTimeout(timer);
+    }
+  }
+
+  async function fetchUpdateManifest() {
+    const url = getBase() + UPDATE_MANIFEST_PATH;
+    const response = await fetchWithTimeout(url, {
+      method: 'GET',
+      cache: 'no-store',
+      headers: { Accept: 'application/json' },
+    }, UPDATE_TIMEOUT_MS);
+    if (!response.ok) throw makeError('更新清单请求失败（HTTP ' + response.status + '）。', { status: response.status, code: 'update_http_error' });
+    let manifest;
+    try { manifest = await response.json(); } catch (error) { throw makeError('更新清单格式不正确。', { code: 'update_manifest_invalid' }); }
+    if (!manifest || typeof manifest !== 'object' || Array.isArray(manifest)) throw makeError('更新清单格式不正确。', { code: 'update_manifest_invalid' });
+    return manifest;
+  }
+
+  function resolveHotfixUrl(url) {
+    const raw = String(url === undefined || url === null ? '' : url).trim();
+    if (!raw) throw makeError('热更新下载地址为空。', { code: 'update_url_invalid' });
+    if (raw.startsWith('/updates/')) return raw;
+    let base;
+    try { base = new URL(getBase()); } catch (error) { throw makeError('云端基址配置不正确，无法下载热更新。', { code: 'update_url_invalid' }); }
+    let target;
+    try { target = new URL(raw, getBase() + '/'); } catch (error) { throw makeError('热更新下载地址不正确。', { code: 'update_url_invalid' }); }
+    if (target.protocol !== 'https:' && target.protocol !== 'http:') throw makeError('热更新下载地址协议不受支持。', { code: 'update_url_invalid' });
+    if (target.origin !== base.origin) throw makeError('热更新下载地址必须与云端清单同源。', { code: 'update_url_invalid' });
+    return target.href;
+  }
+
+  async function downloadHotfixHtml(url) {
+    const targetUrl = resolveHotfixUrl(url);
+    const response = await fetchWithTimeout(targetUrl, {
+      method: 'GET',
+      cache: 'no-store',
+      headers: { Accept: 'text/html' },
+    }, UPDATE_TIMEOUT_MS);
+    if (!response.ok) throw makeError('热更新下载失败（HTTP ' + response.status + '）。', { status: response.status, code: 'update_download_error' });
+    const buffer = await response.arrayBuffer();
+    const cryptoImpl = (typeof crypto !== 'undefined' && crypto && crypto.subtle && typeof crypto.subtle.digest === 'function')
+      ? crypto
+      : (root && root.crypto && root.crypto.subtle && typeof root.crypto.subtle.digest === 'function' ? root.crypto : null);
+    if (!cryptoImpl) throw makeError('当前环境不支持 SHA-256 校验，无法安装热更新。', { code: 'crypto_unavailable' });
+    const digest = await cryptoImpl.subtle.digest('SHA-256', buffer);
+    const bytes = new Uint8Array(digest);
+    let sha256 = '';
+    for (let index = 0; index < bytes.length; index += 1) sha256 += bytes[index].toString(16).padStart(2, '0');
+    const TextDecoderImpl = typeof TextDecoder !== 'undefined' ? TextDecoder : (root && root.TextDecoder);
+    if (typeof TextDecoderImpl !== 'function') throw makeError('当前环境不支持解码热更新文件。', { code: 'decoder_unavailable' });
+    const html = new TextDecoderImpl('utf-8').decode(buffer);
+    return { html, sha256, sizeBytes: buffer.byteLength };
+  }
+
+  function getDismissedInstallerVersion() {
+    const store = getStorage();
+    if (!store) return '';
+    try {
+      const raw = store.getItem(INSTALLER_DISMISS_KEY);
+      return typeof raw === 'string' ? raw.trim() : '';
+    } catch (error) {
+      return '';
+    }
+  }
+
+  function setDismissedInstallerVersion(version) {
+    const store = getStorage();
+    if (!store) return;
+    const value = String(version === undefined || version === null ? '' : version).trim();
+    try {
+      if (value) store.setItem(INSTALLER_DISMISS_KEY, value);
+      else store.removeItem(INSTALLER_DISMISS_KEY);
+    } catch (error) { /* preference is optional */ }
+  }
+
   const api = {
     DEFAULT_CLOUD_BASE,
     CLIENT_HEADER,
@@ -8563,6 +8767,11 @@ window.TIME_SPACE_REFERENCE = {"baseline":"全时空领域空白角色卡正式�
     getRememberedShare,
     rememberShare,
     forgetShare,
+    compareVersions,
+    fetchUpdateManifest,
+    downloadHotfixHtml,
+    getDismissedInstallerVersion,
+    setDismissedInstallerVersion,
   };
 
   if (typeof window !== 'undefined') window.SHIXI_CLOUD = api;
@@ -17586,6 +17795,21 @@ window.TIME_SPACE_REFERENCE = {"baseline":"全时空领域空白角色卡正式�
     profileMobileTab: 'appearance',
     revealedCustomAttrs: [],
     imageDialog: null,
+    update: {
+      checking: false,
+      checked: false,
+      installing: false,
+      busy: false,
+      error: '',
+      notice: '',
+      platform: null,
+      manifest: null,
+      hotfix: null,
+      installer: null,
+      ready: false,
+      hotfixInstalled: null,
+      banner: '',
+    },
     cloud: {
       dialog: null,
       accountTab: 'login',
@@ -18144,6 +18368,28 @@ window.TIME_SPACE_REFERENCE = {"baseline":"全时空领域空白角色卡正式�
       if (dialog && dialog.open) dialog.close(element.dataset.value || 'cancel');
       return;
     }
+
+    // Version management & hotfix updates
+    if (action === 'open-update-dialog') { openUpdateDialog(); return; }
+    if (action === 'update-check') { await checkAppUpdates({ silent: false }); return; }
+    if (action === 'update-reload') { await reloadHotfixNow(); return; }
+    if (action === 'update-banner-dismiss') {
+      ui.update.banner = '';
+      renderUpdateBanner();
+      return;
+    }
+    if (action === 'update-ignore-installer') {
+      const installer = ui.update.installer || (ui.update.manifest && ui.update.manifest.installer) || null;
+      const client = cloudClient();
+      const version = installer && installer.version ? String(installer.version) : '';
+      if (client && typeof client.setDismissedInstallerVersion === 'function' && version) client.setDismissedInstallerVersion(version);
+      ui.update.banner = '';
+      renderUpdateBanner();
+      if (ui.cloud.dialog === 'update') renderCloudDialog();
+      toast(uiLabel('UI-UPD-IGNORED', '已忽略这个安装包版本'), 'success', 2600);
+      return;
+    }
+    if (action === 'update-rollback') { await clearHotfixFallback(); return; }
 
     // Cloud account, official catalog sync, workshop & share
     if (action === 'sync-cloud-catalog') { await syncCloudCatalog(); return; }
@@ -20576,6 +20822,307 @@ window.TIME_SPACE_REFERENCE = {"baseline":"全时空领域空白角色卡正式�
     }
   }
 
+  // ------------------------------------------------------------------------
+  // 版本、热更新检查与版本管理弹窗
+  // ------------------------------------------------------------------------
+
+  const APP_VERSION = (typeof window.SHIXI_APP_VERSION === 'string' && window.SHIXI_APP_VERSION.trim()) || '0.4.1';
+
+  function baseAppVersion() {
+    return String(APP_VERSION).split('+')[0] || APP_VERSION;
+  }
+
+  function fallbackPlatformStatus() {
+    return {
+      canHotfix: false,
+      platform: '',
+      coreVersion: baseAppVersion(),
+      activeHotfixVersion: '',
+      hotfixStatus: '',
+      pendingReload: false,
+    };
+  }
+
+  function normalizePlatformStatus(raw) {
+    const source = raw && typeof raw === 'object' ? raw : {};
+    const fallback = fallbackPlatformStatus();
+    return {
+      canHotfix: source.canHotfix === true,
+      platform: typeof source.platform === 'string' ? source.platform : '',
+      coreVersion: typeof source.coreVersion === 'string' && source.coreVersion.trim() ? source.coreVersion.trim() : fallback.coreVersion,
+      activeHotfixVersion: typeof source.activeHotfixVersion === 'string' ? source.activeHotfixVersion.trim() : '',
+      hotfixStatus: typeof source.hotfixStatus === 'string' ? source.hotfixStatus : '',
+      pendingReload: source.pendingReload === true,
+    };
+  }
+
+  async function loadPlatformUpdateStatus() {
+    let raw = null;
+    try { raw = await window.ShixiPlatform?.getUpdateStatus?.(); } catch (error) { raw = null; }
+    const status = normalizePlatformStatus(raw);
+    ui.update.platform = status;
+    refreshAppVersionText();
+    return status;
+  }
+
+  function refreshAppVersionText() {
+    const status = ui.update.platform;
+    const active = status && status.activeHotfixVersion ? String(status.activeHotfixVersion) : '';
+    const text = active || APP_VERSION;
+    const label = $('#appVersionText');
+    if (label) label.textContent = text;
+    const button = $('#appVersionBtn');
+    if (button) button.title = uiLabel('UI-UPD-BUTTON-TITLE', '查看版本与检查更新') + ' · ' + text;
+  }
+
+  async function ackHotfixIfSupported() {
+    try { await window.ShixiPlatform?.ackHotfix?.(); } catch (error) { /* acknowledgement is best effort */ }
+  }
+
+  function updateReleaseUrl(raw) {
+    const value = String(raw === undefined || raw === null ? '' : raw).trim();
+    try {
+      const url = new URL(value);
+      if (url.protocol === 'https:' || url.protocol === 'http:') return url.href;
+    } catch (error) { /* invalid release url */ }
+    return '';
+  }
+
+  function renderUpdateBanner() {
+    const banner = $('#updateBanner');
+    if (!banner) return;
+    const state = ui.update;
+    let html = '';
+    if (state.banner === 'hotfix') {
+      const hotfix = state.hotfixInstalled || state.hotfix || {};
+      const version = hotfix.version ? ' v' + hotfix.version : '';
+      html = `<div class="update-banner-inner">
+        <span class="update-banner-icon" aria-hidden="true">${icon('spark')}</span>
+        <div class="update-banner-copy"><strong>${esc(uiLabel('UI-UPD-BANNER-HOTFIX', '新补丁已就绪'))}${esc(version)}</strong><span>${esc(hotfix.notes || uiCopy('UPD-02'))}</span></div>
+        <div class="update-banner-actions">
+          <button type="button" class="btn btn-lime btn-sm" data-action="update-reload">${icon('check')}${esc(uiLabel('UI-UPD-RELOAD', '立即刷新生效'))}</button>
+          <button type="button" class="btn btn-ghost btn-sm" data-action="update-banner-dismiss">${esc(uiLabel('UI-UPD-LATER', '稍后'))}</button>
+        </div>
+      </div>`;
+    } else if (state.banner === 'installer') {
+      const installer = state.installer || {};
+      const href = updateReleaseUrl(installer.releaseUrl) || '#';
+      const version = installer.version ? ' v' + installer.version : '';
+      html = `<div class="update-banner-inner">
+        <span class="update-banner-icon" aria-hidden="true">${icon('download')}</span>
+        <div class="update-banner-copy"><strong>${esc(uiLabel('UI-UPD-BANNER-INSTALLER', '发现新安装包'))}${esc(version)}</strong><span>${esc(installer.notes || uiCopy('UPD-03'))}</span></div>
+        <div class="update-banner-actions">
+          <a class="btn btn-primary btn-sm" href="${esc(href)}" target="_blank" rel="noopener noreferrer">${icon('download')}${esc(uiLabel('UI-UPD-DOWNLOAD', '前往下载'))}</a>
+          <button type="button" class="btn btn-ghost btn-sm" data-action="update-ignore-installer">${esc(uiLabel('UI-UPD-IGNORE', '忽略'))}</button>
+        </div>
+      </div>`;
+    }
+    banner.innerHTML = html;
+    banner.hidden = !html;
+  }
+
+  function updateHotfixStatusText(status, ready) {
+    if (ready) return uiLabel('UI-UPD-READY-NOTICE', '新补丁已就绪，刷新后生效。');
+    if (!status || !status.canHotfix) return uiLabel('UI-UPD-NO-HOTFIX', '未启用热更新');
+    if (status.hotfixStatus) return status.hotfixStatus;
+    if (status.activeHotfixVersion) return '已启用 ' + status.activeHotfixVersion;
+    return '未安装热更新';
+  }
+
+  function renderUpdateDialogHtml() {
+    const state = ui.update;
+    const status = state.platform || fallbackPlatformStatus();
+    const running = status.activeHotfixVersion || APP_VERSION;
+    const hotfixManifest = state.manifest && state.manifest.hotfix && typeof state.manifest.hotfix === 'object' ? state.manifest.hotfix : null;
+    const installer = state.manifest && state.manifest.installer && typeof state.manifest.installer === 'object' ? state.manifest.installer : null;
+    const latestHotfix = state.hotfixInstalled || hotfixManifest;
+    const client = cloudClient();
+    const installerUrl = installer ? updateReleaseUrl(installer.releaseUrl) : '';
+    const installerNewer = Boolean(installer && client && typeof client.compareVersions === 'function' && client.compareVersions(String(installer.version || ''), status.coreVersion) > 0);
+    const statusText = updateHotfixStatusText(status, state.ready);
+    const notesParts = [];
+    if (latestHotfix && latestHotfix.version) {
+      notesParts.push(`<div class="update-note-item"><strong>热更新 v${esc(latestHotfix.version)}</strong><p>${esc(latestHotfix.notes || '暂无更新说明')}</p></div>`);
+    }
+    if (installer && installer.version) {
+      notesParts.push(`<div class="update-note-item"><strong>安装包 v${esc(installer.version)}</strong><p>${esc(installer.notes || '暂无更新说明')}</p></div>`);
+    }
+    const notesHtml = notesParts.length
+      ? notesParts.join('')
+      : `<p class="update-notes-empty">${esc(uiLabel('UI-UPD-NOTES-EMPTY', '检查更新后可在这里查看最新补丁与安装包的更新说明。'))}</p>`;
+    return `<div class="modal-card update-card">
+      <div class="modal-head"><div><p class="eyebrow">${esc(uiLabel('UI-UPD-EYEBROW', 'ABOUT & UPDATES'))}</p><h2>${icon('spark')}${esc(uiLabel('UI-UPD-TITLE', '版本与热更新'))}</h2><p>${esc(uiCopy('UPD-01'))}</p></div><button type="button" class="icon-btn" data-action="close-dialog" aria-label="${esc(uiLabel('UI-BTN-CLOSE', '关闭'))}">${icon('close')}</button></div>
+      <div class="modal-body">
+        <div class="update-version-grid">
+          <div class="update-version-item"><small>${esc(uiLabel('UI-UPD-CLIENT-VERSION', '客户端版本'))}</small><strong>${esc(APP_VERSION)}</strong></div>
+          <div class="update-version-item"><small>${esc(uiLabel('UI-UPD-RUNTIME', '当前运行前端'))}</small><strong>${esc(running)}</strong></div>
+          <div class="update-version-item"><small>${esc(uiLabel('UI-UPD-HOTFIX-STATUS', '热更新状态'))}</small><strong>${esc(statusText)}</strong></div>
+          <div class="update-version-item"><small>${esc(uiLabel('UI-UPD-PLATFORM', '运行平台'))}</small><strong>${esc(status.platform || '浏览器')}</strong></div>
+        </div>
+        ${state.error ? `<div class="cloud-error" role="alert">${icon('info')}<span>${esc(state.error)}</span></div>` : ''}
+        ${state.notice ? `<div class="update-notice">${icon('info')}<span>${esc(state.notice)}</span></div>` : ''}
+        <div class="update-notes"><h3>${esc(uiLabel('UI-UPD-NOTES-TITLE', '更新说明'))}</h3>${notesHtml}</div>
+        <div class="update-actions">
+          <button type="button" class="btn btn-primary btn-sm" data-action="update-check" ${state.checking ? 'disabled' : ''}>${icon('spark')}${esc(state.checking ? uiLabel('UI-UPD-CHECKING', '正在检查更新…') : uiLabel('UI-UPD-CHECK', '立即检查更新'))}</button>
+          ${state.ready ? `<button type="button" class="btn btn-lime btn-sm" data-action="update-reload">${icon('check')}${esc(uiLabel('UI-UPD-RELOAD', '立即刷新生效'))}</button>` : ''}
+          ${installerNewer && installerUrl ? `<a class="btn btn-soft btn-sm" href="${esc(installerUrl)}" target="_blank" rel="noopener noreferrer">${icon('download')}${esc(uiLabel('UI-UPD-DOWNLOAD', '前往下载'))}${installer.version ? ' v' + esc(installer.version) : ''}</a>` : ''}
+          ${status.canHotfix ? `<button type="button" class="btn btn-sm update-rollback-btn" data-action="update-rollback" ${state.busy ? 'disabled' : ''}>${icon('trash')}${esc(uiLabel('UI-UPD-ROLLBACK', '回退到安装包内置版本（清除热更）'))}</button>` : ''}
+        </div>
+        <div class="cloud-note">${icon('shield')}<span>${esc(uiLabel('UI-UPD-FOOT-NOTE', '热更新安装包只包含前端资源，角色数据保存在本机后端。'))}</span></div>
+      </div>
+      <div class="modal-foot"><span class="update-foot-note">${icon('info')}${esc(uiLabel('UI-UPD-BUTTON-TITLE', '查看版本与检查更新'))}</span><button type="button" class="btn btn-primary btn-sm" data-action="close-dialog">${esc(uiLabel('UI-BTN-DONE', '完成'))}</button></div>
+    </div>`;
+  }
+
+  async function checkAppUpdates({ silent = false } = {}) {
+    const state = ui.update;
+    if (state.checking) {
+      if (!silent) toast(uiLabel('UI-UPD-CHECKING-BUSY', '正在检查更新，请稍候…'));
+      return;
+    }
+    const client = cloudClient();
+    state.checking = true;
+    state.error = '';
+    if (!silent) {
+      state.notice = uiLabel('UI-UPD-CHECKING', '正在检查更新…');
+      if (ui.cloud.dialog === 'update') renderCloudDialog();
+    }
+    try {
+      if (!client || typeof client.fetchUpdateManifest !== 'function' || typeof client.compareVersions !== 'function' || typeof client.downloadHotfixHtml !== 'function') {
+        throw new Error('更新模块没有加载。');
+      }
+      const status = await loadPlatformUpdateStatus();
+      if (status.pendingReload) {
+        if (!state.hotfixInstalled) state.hotfixInstalled = { version: status.activeHotfixVersion || baseAppVersion(), notes: '', publishedAt: '' };
+        state.ready = true;
+      }
+      const manifest = await client.fetchUpdateManifest();
+      if (manifest.schemaVersion !== undefined && Number(manifest.schemaVersion) !== 1) throw new Error('更新清单版本不受支持。');
+      const hotfix = manifest.hotfix && typeof manifest.hotfix === 'object' ? manifest.hotfix : null;
+      const installer = manifest.installer && typeof manifest.installer === 'object' ? manifest.installer : null;
+      state.manifest = manifest;
+      state.hotfix = hotfix;
+      state.installer = installer;
+
+      const coreVersion = status.coreVersion || baseAppVersion();
+      const activeHotfixVersion = status.activeHotfixVersion || '';
+      const currentHotfixVersion = activeHotfixVersion || coreVersion;
+      const canHotfix = status.canHotfix === true;
+
+      if (canHotfix && hotfix && typeof hotfix.version === 'string' && hotfix.version.trim() && typeof hotfix.url === 'string' && hotfix.url.trim() && typeof hotfix.sha256 === 'string' && /^[a-f0-9]{64}$/i.test(hotfix.sha256.trim())) {
+        const hotfixVersion = hotfix.version.trim();
+        const minCoreVersion = typeof hotfix.minCoreVersion === 'string' && hotfix.minCoreVersion.trim() ? hotfix.minCoreVersion.trim() : '0.0.0';
+        const newerHotfix = client.compareVersions(hotfixVersion, currentHotfixVersion) > 0;
+        const coreSupported = client.compareVersions(coreVersion, minCoreVersion) >= 0;
+        const alreadyInstalled = state.ready && state.hotfixInstalled && state.hotfixInstalled.version === hotfixVersion;
+        if (newerHotfix && coreSupported && !alreadyInstalled) {
+          const platform = window.ShixiPlatform;
+          if (!platform || typeof platform.installHotfix !== 'function') throw new Error('当前环境不支持安装热更新。');
+          const downloaded = await client.downloadHotfixHtml(hotfix.url);
+          const expectedSha = String(hotfix.sha256).trim().toLowerCase();
+          if (!expectedSha || downloaded.sha256 !== expectedSha) throw new Error('热更新文件校验失败（SHA-256 不匹配）。');
+          state.installing = true;
+          const result = await platform.installHotfix({
+            html: downloaded.html,
+            version: hotfixVersion,
+            sha256: downloaded.sha256,
+            notes: typeof hotfix.notes === 'string' ? hotfix.notes : '',
+          });
+          if (!result || result.ok !== true) throw new Error(result && result.error ? String(result.error) : '热更新安装失败。');
+          state.hotfixInstalled = {
+            version: typeof result.version === 'string' && result.version ? result.version : hotfixVersion,
+            notes: typeof hotfix.notes === 'string' ? hotfix.notes : '',
+            publishedAt: typeof hotfix.publishedAt === 'string' ? hotfix.publishedAt : '',
+          };
+          state.ready = true;
+        }
+      }
+
+      let showInstaller = false;
+      if (!state.ready && installer && typeof installer.version === 'string' && installer.version.trim()) {
+        const dismissed = typeof client.getDismissedInstallerVersion === 'function' ? client.getDismissedInstallerVersion() : '';
+        showInstaller = client.compareVersions(installer.version.trim(), coreVersion) > 0 && dismissed !== installer.version.trim();
+      }
+      state.banner = state.ready ? 'hotfix' : (showInstaller ? 'installer' : '');
+      if (!silent) {
+        state.notice = state.ready
+          ? uiLabel('UI-UPD-READY-NOTICE', '新补丁已就绪，刷新后生效。')
+          : (showInstaller ? uiLabel('UI-UPD-INSTALLER-NOTICE', '发现新版本安装包，可前往下载页获取。') : uiLabel('UI-UPD-LATEST', '当前已是最新版本。'));
+      }
+    } catch (error) {
+      const message = error && error.message ? String(error.message) : '检查更新失败。';
+      state.error = message;
+      if (!silent) {
+        state.notice = '';
+        toast(uiLabel('UI-UPD-CHECK-FAILED', '检查更新失败：') + message, 'error', 4600);
+      }
+    } finally {
+      state.checking = false;
+      state.installing = false;
+      state.checked = true;
+      refreshAppVersionText();
+      renderUpdateBanner();
+      if (ui.cloud.dialog === 'update') renderCloudDialog();
+    }
+  }
+
+  function openUpdateDialog() {
+    ui.cloud.dialog = 'update';
+    renderCloudDialog();
+    const dialog = $('#cloudDialog');
+    if (dialog && !dialog.open) dialog.showModal();
+    loadPlatformUpdateStatus().then(() => {
+      if (ui.cloud.dialog === 'update') renderCloudDialog();
+      renderUpdateBanner();
+    }).catch(() => {});
+  }
+
+  async function reloadHotfixNow() {
+    const api = window.ShixiPlatform;
+    try {
+      if (api && typeof api.reloadHotfix === 'function') {
+        const reloaded = await api.reloadHotfix();
+        if (reloaded) { toast(uiLabel('UI-UPD-RELOADING', '正在刷新以应用新补丁…'), 'success', 2400); return; }
+      }
+    } catch (error) { /* fall through to the user-facing hint */ }
+    toast(uiLabel('UI-UPD-RELOAD-FAILED', '当前环境无法自动刷新，请手动刷新页面后重试。'), 'error', 3800);
+  }
+
+  async function clearHotfixFallback() {
+    const api = window.ShixiPlatform;
+    const state = ui.update;
+    if (!api || typeof api.clearHotfix !== 'function') {
+      toast(uiLabel('UI-UPD-ROLLBACK-UNAVAILABLE', '当前环境不支持清除热更新。'), 'error', 3600);
+      return;
+    }
+    if (state.busy) return;
+    state.busy = true;
+    if (ui.cloud.dialog === 'update') renderCloudDialog();
+    try {
+      const result = await api.clearHotfix();
+      if (!result || result.ok !== true) throw new Error(result && result.error ? String(result.error) : '清除热更新失败。');
+      state.ready = false;
+      state.installing = false;
+      state.hotfixInstalled = null;
+      state.hotfix = null;
+      state.banner = '';
+      state.error = '';
+      state.notice = uiLabel('UI-UPD-ROLLBACK-DONE', '已清除热更新，正在重新加载安装包内置版本…');
+      await loadPlatformUpdateStatus();
+      renderUpdateBanner();
+      if (ui.cloud.dialog === 'update') renderCloudDialog();
+      toast(state.notice, 'success', 3200);
+      setTimeout(() => { try { window.location.reload(); } catch (error) { /* ignore */ } }, 600);
+    } catch (error) {
+      state.error = error && error.message ? String(error.message) : '清除热更新失败。';
+      toast(state.error, 'error', 4400);
+      if (ui.cloud.dialog === 'update') renderCloudDialog();
+    } finally {
+      state.busy = false;
+      if (ui.cloud.dialog === 'update') renderCloudDialog();
+    }
+  }
+
   function openCloudDialogView(view) {
     ui.cloud.dialog = view;
     renderCloudDialog();
@@ -20593,6 +21140,7 @@ window.TIME_SPACE_REFERENCE = {"baseline":"全时空领域空白角色卡正式�
     else if (view === 'share') html = renderCloudShareHtml();
     else if (view === 'import') html = renderCloudImportHtml();
     else if (view === 'publish') html = renderCloudPublishHtml();
+    else if (view === 'update') html = renderUpdateDialogHtml();
     else html = renderCloudAccountHtml();
     dialog.innerHTML = html;
     requestAnimationFrame(() => {
@@ -22931,6 +23479,12 @@ window.TIME_SPACE_REFERENCE = {"baseline":"全时空领域空白角色卡正式�
     }
     renderRoute();
     setSaveState('saved');
+    ackHotfixIfSupported();
+    refreshAppVersionText();
+    loadPlatformUpdateStatus().catch(() => {});
+    setTimeout(() => {
+      checkAppUpdates({ silent: true }).catch(() => {});
+    }, 2200);
   }
 
   window.ShixiRuntimeFlush = async () => {

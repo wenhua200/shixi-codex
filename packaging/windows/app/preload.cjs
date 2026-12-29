@@ -23,4 +23,20 @@ contextBridge.exposeInMainWorld('ShixiPlatform', {
     const result = await invoke('shixi:copy', { text });
     return Boolean(result && result.ok);
   },
+  async getUpdateStatus() {
+    return invoke('shixi:update-status');
+  },
+  async installHotfix(payload) {
+    return invoke('shixi:install-hotfix', payload);
+  },
+  async ackHotfix() {
+    return invoke('shixi:ack-hotfix');
+  },
+  async reloadHotfix() {
+    const result = await invoke('shixi:reload-hotfix');
+    return result === true;
+  },
+  async clearHotfix() {
+    return invoke('shixi:clear-hotfix');
+  },
 });

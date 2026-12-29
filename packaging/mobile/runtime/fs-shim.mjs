@@ -32,5 +32,8 @@ export function readFileSync(file, _encoding) {
 }
 
 export function mkdirSync(_directory, _options) { /* app-private storage is created natively */ }
+export function writeFileSync(_file, _data, _options) { /* handled natively on Android */ }
+export function renameSync(_oldPath, _newPath) { /* handled natively on Android */ }
+export function unlinkSync(_file) { /* handled natively on Android */ }
 
-export default { existsSync, readFileSync, mkdirSync };
+export default { existsSync, readFileSync, mkdirSync, writeFileSync, renameSync, unlinkSync };

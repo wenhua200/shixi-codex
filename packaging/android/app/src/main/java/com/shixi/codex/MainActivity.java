@@ -2,11 +2,20 @@ package com.shixi.codex;
 
 import android.os.Bundle;
 import android.app.AlertDialog;
+import android.content.pm.PackageInfo;
+import android.os.Build;
 import android.webkit.WebSettings;
 import android.webkit.WebView;
 import com.getcapacitor.BridgeActivity;
+import java.io.ByteArrayOutputStream;
+import java.io.File;
+import java.io.FileInputStream;
+import java.io.FileOutputStream;
+import java.io.IOException;
+import java.nio.charset.StandardCharsets;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
+import org.json.JSONObject;
 
 public class MainActivity extends BridgeActivity {
     private static final int MIN_CHROMIUM_MAJOR = 105;
@@ -33,6 +42,74 @@ public class MainActivity extends BridgeActivity {
         }
         if (webView != null) {
             webView.addJavascriptInterface(new NativeSyncBridge(this), "ShixiNativeSync");
+            applyPersistedHotfix();
+        }
+    }
+
+    private void applyPersistedHotfix() {
+        try {
+            File root = new File(getFilesDir(), "shixi-hotfix");
+            File stateFile = new File(root, "state.json");
+            File hotfixIndex = new File(root, "www/index.html");
+            if (!stateFile.isFile() || !hotfixIndex.isFile()) return;
+            JSONObject state = new JSONObject(readText(stateFile));
+            if (!state.optBoolean("active", false)) return;
+            if (state.optLong("coreVersionCode", 0L) != currentVersionCode()) return;
+            String status = state.optString("status", "");
+            File hotfixWww = new File(root, "www");
+            if ("verified".equals(status)) {
+                getBridge().setServerBasePath(hotfixWww.getAbsolutePath());
+            } else if ("pending".equals(status)) {
+                int attempts = state.optInt("attempts", 0);
+                if (attempts < 2) {
+                    state.put("attempts", attempts + 1);
+                    writeTextAtomic(stateFile, state.toString());
+                    getBridge().setServerBasePath(hotfixWww.getAbsolutePath());
+                } else {
+                    state.put("active", false);
+                    state.put("status", "rolled_back");
+                    writeTextAtomic(stateFile, state.toString());
+                }
+            }
+        } catch (Exception ignored) {
+            // Any damaged or unwritable hotfix state falls back to the APK's bundled assets.
+        }
+    }
+
+    private long currentVersionCode() {
+        try {
+            PackageInfo info = getPackageManager().getPackageInfo(getPackageName(), 0);
+            return Build.VERSION.SDK_INT >= 28 ? info.getLongVersionCode() : info.versionCode;
+        } catch (Exception ignored) {
+            return -1L;
+        }
+    }
+
+    private static String readText(File file) throws Exception {
+        try (FileInputStream input = new FileInputStream(file);
+             ByteArrayOutputStream output = new ByteArrayOutputStream()) {
+            byte[] buffer = new byte[8192];
+            for (int count; (count = input.read(buffer)) != -1; ) {
+                output.write(buffer, 0, count);
+            }
+            return new String(output.toByteArray(), StandardCharsets.UTF_8);
+        }
+    }
+
+    private static void writeTextAtomic(File target, String text) throws Exception {
+        File parent = target.getParentFile();
+        if (parent != null && !parent.isDirectory() && !parent.mkdirs()) {
+            throw new IOException("无法创建热更目录");
+        }
+        File temp = new File(parent, target.getName() + ".tmp");
+        try (FileOutputStream output = new FileOutputStream(temp)) {
+            output.write(text.getBytes(StandardCharsets.UTF_8));
+            output.flush();
+            output.getFD().sync();
+        }
+        if (!temp.renameTo(target)) {
+            temp.delete();
+            throw new IOException("无法写入热更状态");
         }
     }
 

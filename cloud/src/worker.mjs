@@ -1766,10 +1766,47 @@ async function route(request, env, ctx, url, path) {
   fail(404, 'not_found', '页面不存在');
 }
 
+const UPDATE_CACHE_CONTROL = new Map([
+  ['/updates/manifest.json', 'no-cache'],
+  ['/updates/index.html', 'public, max-age=300'],
+]);
+
+async function handleUpdateRequest(request, env, path, method) {
+  if (method === 'OPTIONS') return applyCors(new Response(null, { status: 204 }));
+  const cacheControl = UPDATE_CACHE_CONTROL.get(path);
+  if (method !== 'GET' || !cacheControl) {
+    return applyCors(json({ ok: false, error: '更新资源不存在' }, 404));
+  }
+  if (!env || !env.ASSETS || typeof env.ASSETS.fetch !== 'function') {
+    return applyCors(json({ ok: false, error: '更新资源不存在' }, 404));
+  }
+  try {
+    const assetResponse = await env.ASSETS.fetch(request);
+    if (!assetResponse || assetResponse.status === 404) {
+      return applyCors(json({ ok: false, error: '更新资源不存在' }, 404));
+    }
+    if (!assetResponse.ok) {
+      return applyCors(json({ ok: false, error: '更新资源暂时不可用' }, assetResponse.status));
+    }
+    const headers = new Headers(assetResponse.headers);
+    headers.set('Cache-Control', cacheControl);
+    return applyCors(new Response(assetResponse.body, {
+      status: assetResponse.status,
+      statusText: assetResponse.statusText,
+      headers,
+    }));
+  } catch (_error) {
+    return applyCors(json({ ok: false, error: '更新资源暂时不可用' }, 502));
+  }
+}
+
 export async function handleRequest(request, env, ctx) {
   const url = new URL(request.url);
   const path = normalizePath(url.pathname);
   const method = request.method.toUpperCase();
+  if (path === '/updates' || path.startsWith('/updates/')) {
+    return handleUpdateRequest(request, env, path, method);
+  }
   const isApi = path === API || path.startsWith(API + '/');
   if (isApi && method === 'OPTIONS') {
     return applyCors(new Response(null, { status: 204 }));

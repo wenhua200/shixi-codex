@@ -15,8 +15,8 @@ const gradleHome = path.join(buildRoot, 'gradle-home');
 const gradle = path.join(buildRoot, 'gradle-8.14.3', 'bin', 'gradle.bat');
 const stage = path.join(buildRoot, 'android-build');
 const source = path.join(packaging, 'android');
-const releaseRoot = path.join(appRoot, 'release', '0.4.0');
-const artifactName = 'ShixiCodex-0.4.0-android-release.apk';
+const releaseRoot = path.join(appRoot, 'release', '0.4.1');
+const artifactName = 'ShixiCodex-0.4.1-android-release.apk';
 const credentialsPath = process.env.SHIXI_SIGNING_CREDENTIALS || path.join(os.homedir(), '.shixi-signing', 'credentials.json');
 
 function mustRun(command, args, options = {}) {

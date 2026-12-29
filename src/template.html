@@ -75,6 +75,7 @@
       <div class="sidebar-foot">
         <div class="save-chip" id="saveChip"><span class="save-dot"></span><span id="saveText">正在连接后端…</span></div>
         <div class="baseline-chip">本机后端 · 基准 <strong>1.3.0</strong></div>
+        <button type="button" class="version-chip" id="appVersionBtn" data-action="open-update-dialog" title="查看版本与检查更新">版本 <strong id="appVersionText">0.4.1</strong></button>
         <p class="sidebar-privacy" id="privacyNote" data-copy="UI-PRIVACY-NOTE">角色数据保存在本地，请注意备份。</p>
       </div>
     </aside>
@@ -100,6 +101,7 @@
           <button class="icon-btn" id="printBtn" data-copy-aria="UI-TOP-PRINT" data-copy-title="UI-TOP-PRINT" aria-label="打印当前页面" title="打印当前页面"><svg><use href="#i-printer"/></svg></button>
         </div>
       </header>
+      <div id="updateBanner" class="update-banner" role="status" hidden></div>
       <main id="main" class="main" tabindex="-1"></main>
     </div>
   </div>

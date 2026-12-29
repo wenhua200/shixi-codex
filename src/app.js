@@ -7679,6 +7679,21 @@
     profileMobileTab: 'appearance',
     revealedCustomAttrs: [],
     imageDialog: null,
+    update: {
+      checking: false,
+      checked: false,
+      installing: false,
+      busy: false,
+      error: '',
+      notice: '',
+      platform: null,
+      manifest: null,
+      hotfix: null,
+      installer: null,
+      ready: false,
+      hotfixInstalled: null,
+      banner: '',
+    },
     cloud: {
       dialog: null,
       accountTab: 'login',
@@ -8237,6 +8252,28 @@
       if (dialog && dialog.open) dialog.close(element.dataset.value || 'cancel');
       return;
     }
+
+    // Version management & hotfix updates
+    if (action === 'open-update-dialog') { openUpdateDialog(); return; }
+    if (action === 'update-check') { await checkAppUpdates({ silent: false }); return; }
+    if (action === 'update-reload') { await reloadHotfixNow(); return; }
+    if (action === 'update-banner-dismiss') {
+      ui.update.banner = '';
+      renderUpdateBanner();
+      return;
+    }
+    if (action === 'update-ignore-installer') {
+      const installer = ui.update.installer || (ui.update.manifest && ui.update.manifest.installer) || null;
+      const client = cloudClient();
+      const version = installer && installer.version ? String(installer.version) : '';
+      if (client && typeof client.setDismissedInstallerVersion === 'function' && version) client.setDismissedInstallerVersion(version);
+      ui.update.banner = '';
+      renderUpdateBanner();
+      if (ui.cloud.dialog === 'update') renderCloudDialog();
+      toast(uiLabel('UI-UPD-IGNORED', '已忽略这个安装包版本'), 'success', 2600);
+      return;
+    }
+    if (action === 'update-rollback') { await clearHotfixFallback(); return; }
 
     // Cloud account, official catalog sync, workshop & share
     if (action === 'sync-cloud-catalog') { await syncCloudCatalog(); return; }
@@ -10669,6 +10706,307 @@
     }
   }
 
+  // ------------------------------------------------------------------------
+  // 版本、热更新检查与版本管理弹窗
+  // ------------------------------------------------------------------------
+
+  const APP_VERSION = (typeof window.SHIXI_APP_VERSION === 'string' && window.SHIXI_APP_VERSION.trim()) || '0.4.1';
+
+  function baseAppVersion() {
+    return String(APP_VERSION).split('+')[0] || APP_VERSION;
+  }
+
+  function fallbackPlatformStatus() {
+    return {
+      canHotfix: false,
+      platform: '',
+      coreVersion: baseAppVersion(),
+      activeHotfixVersion: '',
+      hotfixStatus: '',
+      pendingReload: false,
+    };
+  }
+
+  function normalizePlatformStatus(raw) {
+    const source = raw && typeof raw === 'object' ? raw : {};
+    const fallback = fallbackPlatformStatus();
+    return {
+      canHotfix: source.canHotfix === true,
+      platform: typeof source.platform === 'string' ? source.platform : '',
+      coreVersion: typeof source.coreVersion === 'string' && source.coreVersion.trim() ? source.coreVersion.trim() : fallback.coreVersion,
+      activeHotfixVersion: typeof source.activeHotfixVersion === 'string' ? source.activeHotfixVersion.trim() : '',
+      hotfixStatus: typeof source.hotfixStatus === 'string' ? source.hotfixStatus : '',
+      pendingReload: source.pendingReload === true,
+    };
+  }
+
+  async function loadPlatformUpdateStatus() {
+    let raw = null;
+    try { raw = await window.ShixiPlatform?.getUpdateStatus?.(); } catch (error) { raw = null; }
+    const status = normalizePlatformStatus(raw);
+    ui.update.platform = status;
+    refreshAppVersionText();
+    return status;
+  }
+
+  function refreshAppVersionText() {
+    const status = ui.update.platform;
+    const active = status && status.activeHotfixVersion ? String(status.activeHotfixVersion) : '';
+    const text = active || APP_VERSION;
+    const label = $('#appVersionText');
+    if (label) label.textContent = text;
+    const button = $('#appVersionBtn');
+    if (button) button.title = uiLabel('UI-UPD-BUTTON-TITLE', '查看版本与检查更新') + ' · ' + text;
+  }
+
+  async function ackHotfixIfSupported() {
+    try { await window.ShixiPlatform?.ackHotfix?.(); } catch (error) { /* acknowledgement is best effort */ }
+  }
+
+  function updateReleaseUrl(raw) {
+    const value = String(raw === undefined || raw === null ? '' : raw).trim();
+    try {
+      const url = new URL(value);
+      if (url.protocol === 'https:' || url.protocol === 'http:') return url.href;
+    } catch (error) { /* invalid release url */ }
+    return '';
+  }
+
+  function renderUpdateBanner() {
+    const banner = $('#updateBanner');
+    if (!banner) return;
+    const state = ui.update;
+    let html = '';
+    if (state.banner === 'hotfix') {
+      const hotfix = state.hotfixInstalled || state.hotfix || {};
+      const version = hotfix.version ? ' v' + hotfix.version : '';
+      html = `<div class="update-banner-inner">
+        <span class="update-banner-icon" aria-hidden="true">${icon('spark')}</span>
+        <div class="update-banner-copy"><strong>${esc(uiLabel('UI-UPD-BANNER-HOTFIX', '新补丁已就绪'))}${esc(version)}</strong><span>${esc(hotfix.notes || uiCopy('UPD-02'))}</span></div>
+        <div class="update-banner-actions">
+          <button type="button" class="btn btn-lime btn-sm" data-action="update-reload">${icon('check')}${esc(uiLabel('UI-UPD-RELOAD', '立即刷新生效'))}</button>
+          <button type="button" class="btn btn-ghost btn-sm" data-action="update-banner-dismiss">${esc(uiLabel('UI-UPD-LATER', '稍后'))}</button>
+        </div>
+      </div>`;
+    } else if (state.banner === 'installer') {
+      const installer = state.installer || {};
+      const href = updateReleaseUrl(installer.releaseUrl) || '#';
+      const version = installer.version ? ' v' + installer.version : '';
+      html = `<div class="update-banner-inner">
+        <span class="update-banner-icon" aria-hidden="true">${icon('download')}</span>
+        <div class="update-banner-copy"><strong>${esc(uiLabel('UI-UPD-BANNER-INSTALLER', '发现新安装包'))}${esc(version)}</strong><span>${esc(installer.notes || uiCopy('UPD-03'))}</span></div>
+        <div class="update-banner-actions">
+          <a class="btn btn-primary btn-sm" href="${esc(href)}" target="_blank" rel="noopener noreferrer">${icon('download')}${esc(uiLabel('UI-UPD-DOWNLOAD', '前往下载'))}</a>
+          <button type="button" class="btn btn-ghost btn-sm" data-action="update-ignore-installer">${esc(uiLabel('UI-UPD-IGNORE', '忽略'))}</button>
+        </div>
+      </div>`;
+    }
+    banner.innerHTML = html;
+    banner.hidden = !html;
+  }
+
+  function updateHotfixStatusText(status, ready) {
+    if (ready) return uiLabel('UI-UPD-READY-NOTICE', '新补丁已就绪，刷新后生效。');
+    if (!status || !status.canHotfix) return uiLabel('UI-UPD-NO-HOTFIX', '未启用热更新');
+    if (status.hotfixStatus) return status.hotfixStatus;
+    if (status.activeHotfixVersion) return '已启用 ' + status.activeHotfixVersion;
+    return '未安装热更新';
+  }
+
+  function renderUpdateDialogHtml() {
+    const state = ui.update;
+    const status = state.platform || fallbackPlatformStatus();
+    const running = status.activeHotfixVersion || APP_VERSION;
+    const hotfixManifest = state.manifest && state.manifest.hotfix && typeof state.manifest.hotfix === 'object' ? state.manifest.hotfix : null;
+    const installer = state.manifest && state.manifest.installer && typeof state.manifest.installer === 'object' ? state.manifest.installer : null;
+    const latestHotfix = state.hotfixInstalled || hotfixManifest;
+    const client = cloudClient();
+    const installerUrl = installer ? updateReleaseUrl(installer.releaseUrl) : '';
+    const installerNewer = Boolean(installer && client && typeof client.compareVersions === 'function' && client.compareVersions(String(installer.version || ''), status.coreVersion) > 0);
+    const statusText = updateHotfixStatusText(status, state.ready);
+    const notesParts = [];
+    if (latestHotfix && latestHotfix.version) {
+      notesParts.push(`<div class="update-note-item"><strong>热更新 v${esc(latestHotfix.version)}</strong><p>${esc(latestHotfix.notes || '暂无更新说明')}</p></div>`);
+    }
+    if (installer && installer.version) {
+      notesParts.push(`<div class="update-note-item"><strong>安装包 v${esc(installer.version)}</strong><p>${esc(installer.notes || '暂无更新说明')}</p></div>`);
+    }
+    const notesHtml = notesParts.length
+      ? notesParts.join('')
+      : `<p class="update-notes-empty">${esc(uiLabel('UI-UPD-NOTES-EMPTY', '检查更新后可在这里查看最新补丁与安装包的更新说明。'))}</p>`;
+    return `<div class="modal-card update-card">
+      <div class="modal-head"><div><p class="eyebrow">${esc(uiLabel('UI-UPD-EYEBROW', 'ABOUT & UPDATES'))}</p><h2>${icon('spark')}${esc(uiLabel('UI-UPD-TITLE', '版本与热更新'))}</h2><p>${esc(uiCopy('UPD-01'))}</p></div><button type="button" class="icon-btn" data-action="close-dialog" aria-label="${esc(uiLabel('UI-BTN-CLOSE', '关闭'))}">${icon('close')}</button></div>
+      <div class="modal-body">
+        <div class="update-version-grid">
+          <div class="update-version-item"><small>${esc(uiLabel('UI-UPD-CLIENT-VERSION', '客户端版本'))}</small><strong>${esc(APP_VERSION)}</strong></div>
+          <div class="update-version-item"><small>${esc(uiLabel('UI-UPD-RUNTIME', '当前运行前端'))}</small><strong>${esc(running)}</strong></div>
+          <div class="update-version-item"><small>${esc(uiLabel('UI-UPD-HOTFIX-STATUS', '热更新状态'))}</small><strong>${esc(statusText)}</strong></div>
+          <div class="update-version-item"><small>${esc(uiLabel('UI-UPD-PLATFORM', '运行平台'))}</small><strong>${esc(status.platform || '浏览器')}</strong></div>
+        </div>
+        ${state.error ? `<div class="cloud-error" role="alert">${icon('info')}<span>${esc(state.error)}</span></div>` : ''}
+        ${state.notice ? `<div class="update-notice">${icon('info')}<span>${esc(state.notice)}</span></div>` : ''}
+        <div class="update-notes"><h3>${esc(uiLabel('UI-UPD-NOTES-TITLE', '更新说明'))}</h3>${notesHtml}</div>
+        <div class="update-actions">
+          <button type="button" class="btn btn-primary btn-sm" data-action="update-check" ${state.checking ? 'disabled' : ''}>${icon('spark')}${esc(state.checking ? uiLabel('UI-UPD-CHECKING', '正在检查更新…') : uiLabel('UI-UPD-CHECK', '立即检查更新'))}</button>
+          ${state.ready ? `<button type="button" class="btn btn-lime btn-sm" data-action="update-reload">${icon('check')}${esc(uiLabel('UI-UPD-RELOAD', '立即刷新生效'))}</button>` : ''}
+          ${installerNewer && installerUrl ? `<a class="btn btn-soft btn-sm" href="${esc(installerUrl)}" target="_blank" rel="noopener noreferrer">${icon('download')}${esc(uiLabel('UI-UPD-DOWNLOAD', '前往下载'))}${installer.version ? ' v' + esc(installer.version) : ''}</a>` : ''}
+          ${status.canHotfix ? `<button type="button" class="btn btn-sm update-rollback-btn" data-action="update-rollback" ${state.busy ? 'disabled' : ''}>${icon('trash')}${esc(uiLabel('UI-UPD-ROLLBACK', '回退到安装包内置版本（清除热更）'))}</button>` : ''}
+        </div>
+        <div class="cloud-note">${icon('shield')}<span>${esc(uiLabel('UI-UPD-FOOT-NOTE', '热更新安装包只包含前端资源，角色数据保存在本机后端。'))}</span></div>
+      </div>
+      <div class="modal-foot"><span class="update-foot-note">${icon('info')}${esc(uiLabel('UI-UPD-BUTTON-TITLE', '查看版本与检查更新'))}</span><button type="button" class="btn btn-primary btn-sm" data-action="close-dialog">${esc(uiLabel('UI-BTN-DONE', '完成'))}</button></div>
+    </div>`;
+  }
+
+  async function checkAppUpdates({ silent = false } = {}) {
+    const state = ui.update;
+    if (state.checking) {
+      if (!silent) toast(uiLabel('UI-UPD-CHECKING-BUSY', '正在检查更新，请稍候…'));
+      return;
+    }
+    const client = cloudClient();
+    state.checking = true;
+    state.error = '';
+    if (!silent) {
+      state.notice = uiLabel('UI-UPD-CHECKING', '正在检查更新…');
+      if (ui.cloud.dialog === 'update') renderCloudDialog();
+    }
+    try {
+      if (!client || typeof client.fetchUpdateManifest !== 'function' || typeof client.compareVersions !== 'function' || typeof client.downloadHotfixHtml !== 'function') {
+        throw new Error('更新模块没有加载。');
+      }
+      const status = await loadPlatformUpdateStatus();
+      if (status.pendingReload) {
+        if (!state.hotfixInstalled) state.hotfixInstalled = { version: status.activeHotfixVersion || baseAppVersion(), notes: '', publishedAt: '' };
+        state.ready = true;
+      }
+      const manifest = await client.fetchUpdateManifest();
+      if (manifest.schemaVersion !== undefined && Number(manifest.schemaVersion) !== 1) throw new Error('更新清单版本不受支持。');
+      const hotfix = manifest.hotfix && typeof manifest.hotfix === 'object' ? manifest.hotfix : null;
+      const installer = manifest.installer && typeof manifest.installer === 'object' ? manifest.installer : null;
+      state.manifest = manifest;
+      state.hotfix = hotfix;
+      state.installer = installer;
+
+      const coreVersion = status.coreVersion || baseAppVersion();
+      const activeHotfixVersion = status.activeHotfixVersion || '';
+      const currentHotfixVersion = activeHotfixVersion || coreVersion;
+      const canHotfix = status.canHotfix === true;
+
+      if (canHotfix && hotfix && typeof hotfix.version === 'string' && hotfix.version.trim() && typeof hotfix.url === 'string' && hotfix.url.trim() && typeof hotfix.sha256 === 'string' && /^[a-f0-9]{64}$/i.test(hotfix.sha256.trim())) {
+        const hotfixVersion = hotfix.version.trim();
+        const minCoreVersion = typeof hotfix.minCoreVersion === 'string' && hotfix.minCoreVersion.trim() ? hotfix.minCoreVersion.trim() : '0.0.0';
+        const newerHotfix = client.compareVersions(hotfixVersion, currentHotfixVersion) > 0;
+        const coreSupported = client.compareVersions(coreVersion, minCoreVersion) >= 0;
+        const alreadyInstalled = state.ready && state.hotfixInstalled && state.hotfixInstalled.version === hotfixVersion;
+        if (newerHotfix && coreSupported && !alreadyInstalled) {
+          const platform = window.ShixiPlatform;
+          if (!platform || typeof platform.installHotfix !== 'function') throw new Error('当前环境不支持安装热更新。');
+          const downloaded = await client.downloadHotfixHtml(hotfix.url);
+          const expectedSha = String(hotfix.sha256).trim().toLowerCase();
+          if (!expectedSha || downloaded.sha256 !== expectedSha) throw new Error('热更新文件校验失败（SHA-256 不匹配）。');
+          state.installing = true;
+          const result = await platform.installHotfix({
+            html: downloaded.html,
+            version: hotfixVersion,
+            sha256: downloaded.sha256,
+            notes: typeof hotfix.notes === 'string' ? hotfix.notes : '',
+          });
+          if (!result || result.ok !== true) throw new Error(result && result.error ? String(result.error) : '热更新安装失败。');
+          state.hotfixInstalled = {
+            version: typeof result.version === 'string' && result.version ? result.version : hotfixVersion,
+            notes: typeof hotfix.notes === 'string' ? hotfix.notes : '',
+            publishedAt: typeof hotfix.publishedAt === 'string' ? hotfix.publishedAt : '',
+          };
+          state.ready = true;
+        }
+      }
+
+      let showInstaller = false;
+      if (!state.ready && installer && typeof installer.version === 'string' && installer.version.trim()) {
+        const dismissed = typeof client.getDismissedInstallerVersion === 'function' ? client.getDismissedInstallerVersion() : '';
+        showInstaller = client.compareVersions(installer.version.trim(), coreVersion) > 0 && dismissed !== installer.version.trim();
+      }
+      state.banner = state.ready ? 'hotfix' : (showInstaller ? 'installer' : '');
+      if (!silent) {
+        state.notice = state.ready
+          ? uiLabel('UI-UPD-READY-NOTICE', '新补丁已就绪，刷新后生效。')
+          : (showInstaller ? uiLabel('UI-UPD-INSTALLER-NOTICE', '发现新版本安装包，可前往下载页获取。') : uiLabel('UI-UPD-LATEST', '当前已是最新版本。'));
+      }
+    } catch (error) {
+      const message = error && error.message ? String(error.message) : '检查更新失败。';
+      state.error = message;
+      if (!silent) {
+        state.notice = '';
+        toast(uiLabel('UI-UPD-CHECK-FAILED', '检查更新失败：') + message, 'error', 4600);
+      }
+    } finally {
+      state.checking = false;
+      state.installing = false;
+      state.checked = true;
+      refreshAppVersionText();
+      renderUpdateBanner();
+      if (ui.cloud.dialog === 'update') renderCloudDialog();
+    }
+  }
+
+  function openUpdateDialog() {
+    ui.cloud.dialog = 'update';
+    renderCloudDialog();
+    const dialog = $('#cloudDialog');
+    if (dialog && !dialog.open) dialog.showModal();
+    loadPlatformUpdateStatus().then(() => {
+      if (ui.cloud.dialog === 'update') renderCloudDialog();
+      renderUpdateBanner();
+    }).catch(() => {});
+  }
+
+  async function reloadHotfixNow() {
+    const api = window.ShixiPlatform;
+    try {
+      if (api && typeof api.reloadHotfix === 'function') {
+        const reloaded = await api.reloadHotfix();
+        if (reloaded) { toast(uiLabel('UI-UPD-RELOADING', '正在刷新以应用新补丁…'), 'success', 2400); return; }
+      }
+    } catch (error) { /* fall through to the user-facing hint */ }
+    toast(uiLabel('UI-UPD-RELOAD-FAILED', '当前环境无法自动刷新，请手动刷新页面后重试。'), 'error', 3800);
+  }
+
+  async function clearHotfixFallback() {
+    const api = window.ShixiPlatform;
+    const state = ui.update;
+    if (!api || typeof api.clearHotfix !== 'function') {
+      toast(uiLabel('UI-UPD-ROLLBACK-UNAVAILABLE', '当前环境不支持清除热更新。'), 'error', 3600);
+      return;
+    }
+    if (state.busy) return;
+    state.busy = true;
+    if (ui.cloud.dialog === 'update') renderCloudDialog();
+    try {
+      const result = await api.clearHotfix();
+      if (!result || result.ok !== true) throw new Error(result && result.error ? String(result.error) : '清除热更新失败。');
+      state.ready = false;
+      state.installing = false;
+      state.hotfixInstalled = null;
+      state.hotfix = null;
+      state.banner = '';
+      state.error = '';
+      state.notice = uiLabel('UI-UPD-ROLLBACK-DONE', '已清除热更新，正在重新加载安装包内置版本…');
+      await loadPlatformUpdateStatus();
+      renderUpdateBanner();
+      if (ui.cloud.dialog === 'update') renderCloudDialog();
+      toast(state.notice, 'success', 3200);
+      setTimeout(() => { try { window.location.reload(); } catch (error) { /* ignore */ } }, 600);
+    } catch (error) {
+      state.error = error && error.message ? String(error.message) : '清除热更新失败。';
+      toast(state.error, 'error', 4400);
+      if (ui.cloud.dialog === 'update') renderCloudDialog();
+    } finally {
+      state.busy = false;
+      if (ui.cloud.dialog === 'update') renderCloudDialog();
+    }
+  }
+
   function openCloudDialogView(view) {
     ui.cloud.dialog = view;
     renderCloudDialog();
@@ -10686,6 +11024,7 @@
     else if (view === 'share') html = renderCloudShareHtml();
     else if (view === 'import') html = renderCloudImportHtml();
     else if (view === 'publish') html = renderCloudPublishHtml();
+    else if (view === 'update') html = renderUpdateDialogHtml();
     else html = renderCloudAccountHtml();
     dialog.innerHTML = html;
     requestAnimationFrame(() => {
@@ -13024,6 +13363,12 @@
     }
     renderRoute();
     setSaveState('saved');
+    ackHotfixIfSupported();
+    refreshAppVersionText();
+    loadPlatformUpdateStatus().catch(() => {});
+    setTimeout(() => {
+      checkAppUpdates({ silent: true }).catch(() => {});
+    }, 2200);
   }
 
   window.ShixiRuntimeFlush = async () => {

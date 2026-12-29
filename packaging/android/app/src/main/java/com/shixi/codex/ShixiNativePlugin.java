@@ -5,7 +5,9 @@ import android.content.ClipData;
 import android.content.ClipboardManager;
 import android.content.Context;
 import android.content.Intent;
+import android.content.pm.PackageInfo;
 import android.net.Uri;
+import android.os.Build;
 import android.os.Bundle;
 import android.print.PrintAttributes;
 import android.print.PrintDocumentAdapter;
@@ -20,9 +22,15 @@ import com.getcapacitor.PluginMethod;
 import com.getcapacitor.annotation.ActivityCallback;
 import com.getcapacitor.annotation.CapacitorPlugin;
 import java.io.ByteArrayOutputStream;
+import java.io.File;
+import java.io.FileInputStream;
+import java.io.FileOutputStream;
+import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
 import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
+import org.json.JSONObject;
 
 /**
  * Small, permission-free native bridge for user-initiated JSON backup, printing and clipboard.
@@ -31,7 +39,9 @@ import java.nio.charset.StandardCharsets;
 @CapacitorPlugin(name = "ShixiNative")
 public class ShixiNativePlugin extends Plugin {
     private static final int MAX_BACKUP_BYTES = 15 * 1024 * 1024;
+    private static final int MAX_HOTFIX_BYTES = 8 * 1024 * 1024;
     private String pendingExportText = null;
+    private boolean pendingReload = false;
 
     @PluginMethod
     public void exportJson(PluginCall call) {
@@ -169,5 +179,278 @@ public class ShixiNativePlugin extends Plugin {
         }
         clipboard.setPrimaryClip(ClipData.newPlainText("时隙卡册", text));
         call.resolve();
+    }
+
+    private File hotfixRoot() {
+        return new File(getContext().getFilesDir(), "shixi-hotfix");
+    }
+
+    private File hotfixWww() {
+        return new File(hotfixRoot(), "www");
+    }
+
+    private File hotfixIndexFile() {
+        return new File(hotfixWww(), "index.html");
+    }
+
+    private File hotfixStateFile() {
+        return new File(hotfixRoot(), "state.json");
+    }
+
+    private long currentVersionCode() throws Exception {
+        PackageInfo info = getContext().getPackageManager().getPackageInfo(getContext().getPackageName(), 0);
+        return Build.VERSION.SDK_INT >= 28 ? info.getLongVersionCode() : info.versionCode;
+    }
+
+    private String currentVersionName() {
+        try {
+            PackageInfo info = getContext().getPackageManager().getPackageInfo(getContext().getPackageName(), 0);
+            return info.versionName == null ? "" : info.versionName;
+        } catch (Exception ignored) {
+            return "";
+        }
+    }
+
+    private JSONObject readHotfixState() {
+        File stateFile = hotfixStateFile();
+        if (!stateFile.isFile()) return null;
+        try {
+            return new JSONObject(readText(stateFile));
+        } catch (Exception ignored) {
+            return null;
+        }
+    }
+
+    @PluginMethod
+    public void getUpdateStatus(PluginCall call) {
+        JSONObject state = readHotfixState();
+        String activeVersion = "";
+        String status = "none";
+        if (state != null) {
+            String storedStatus = state.optString("status", "none");
+            if (!storedStatus.isEmpty()) status = storedStatus;
+            if (state.optBoolean("active", false)) activeVersion = state.optString("version", "");
+        }
+        JSObject result = new JSObject()
+            .put("canHotfix", true)
+            .put("platform", "android")
+            .put("coreVersion", currentVersionName())
+            .put("activeHotfixVersion", activeVersion)
+            .put("hotfixStatus", status)
+            .put("pendingReload", pendingReload);
+        call.resolve(result);
+    }
+
+    @PluginMethod
+    public void installHotfix(PluginCall call) {
+        String html = call.getString("html");
+        String version = call.getString("version");
+        String sha256 = call.getString("sha256");
+        String notes = call.getString("notes", "");
+        if (html == null || html.isEmpty()) {
+            resolveHotfixError(call, "热更页面内容为空");
+            return;
+        }
+        if (notes == null) notes = "";
+        byte[] htmlBytes = html.getBytes(StandardCharsets.UTF_8);
+        if (htmlBytes.length > MAX_HOTFIX_BYTES) {
+            resolveHotfixError(call, "热更页面超过 8 MB");
+            return;
+        }
+        if (!html.contains("window.TIME_SPACE_REFERENCE") || !html.contains("window.SHIXI_UI_COPY")) {
+            resolveHotfixError(call, "热更页面不是有效的时隙卡册前端");
+            return;
+        }
+        if (version == null || version.trim().isEmpty()) {
+            resolveHotfixError(call, "缺少热更版本号");
+            return;
+        }
+        if (sha256 == null || !sha256.matches("[0-9a-f]{64}")) {
+            resolveHotfixError(call, "SHA-256 格式无效");
+            return;
+        }
+        try {
+            String actualSha256 = sha256Hex(htmlBytes);
+            if (!actualSha256.equals(sha256)) {
+                resolveHotfixError(call, "SHA-256 校验失败");
+                return;
+            }
+            int marker = html.indexOf("window.TIME_SPACE_REFERENCE");
+            int scriptStart = html.lastIndexOf("<script>", marker);
+            if (scriptStart < 0) {
+                resolveHotfixError(call, "无法定位热更页面的运行脚本");
+                return;
+            }
+            String injected = html.substring(0, scriptStart)
+                + "<script src=\"sql-wasm.js\"></script>\n  <script src=\"runtime.js\"></script>\n  "
+                + html.substring(scriptStart);
+            File www = hotfixWww();
+            ensureDirectory(www);
+            copyAsset("public/sql-wasm.js", new File(www, "sql-wasm.js"));
+            copyAsset("public/sql-wasm.wasm", new File(www, "sql-wasm.wasm"));
+            copyAsset("public/runtime.js", new File(www, "runtime.js"));
+            writeTextAtomic(hotfixIndexFile(), injected);
+            JSONObject state = new JSONObject()
+                .put("active", true)
+                .put("status", "pending")
+                .put("attempts", 0)
+                .put("coreVersionCode", currentVersionCode())
+                .put("coreVersion", currentVersionName())
+                .put("version", version.trim())
+                .put("sha256", actualSha256)
+                .put("notes", notes);
+            writeTextAtomic(hotfixStateFile(), state.toString());
+            pendingReload = true;
+            call.resolve(new JSObject().put("ok", true).put("version", version.trim()));
+        } catch (Exception error) {
+            resolveHotfixError(call, "安装热更新失败：" + errorMessage(error));
+        }
+    }
+
+    @PluginMethod
+    public void ackHotfix(PluginCall call) {
+        try {
+            JSONObject state = readHotfixState();
+            if (state != null && state.optBoolean("active", false) && "pending".equals(state.optString("status", ""))) {
+                state.put("status", "verified");
+                state.put("attempts", 0);
+                writeTextAtomic(hotfixStateFile(), state.toString());
+                pendingReload = false;
+            }
+            call.resolve(new JSObject().put("ok", true));
+        } catch (Exception error) {
+            resolveHotfixError(call, "确认热更新失败：" + errorMessage(error));
+        }
+    }
+
+    @PluginMethod
+    public void reloadHotfix(PluginCall call) {
+        Activity activity = getActivity();
+        if (activity == null || getBridge() == null || !hotfixIndexFile().isFile()) {
+            call.resolve(new JSObject().put("ok", false));
+            return;
+        }
+        String wwwPath = hotfixWww().getAbsolutePath();
+        pendingReload = false;
+        activity.runOnUiThread(() -> {
+            try {
+                getBridge().setServerBasePath(wwwPath);
+                call.resolve(new JSObject().put("ok", true));
+            } catch (Exception ignored) {
+                call.resolve(new JSObject().put("ok", false));
+            }
+        });
+    }
+
+    @PluginMethod
+    public void clearHotfix(PluginCall call) {
+        try {
+            File root = hotfixRoot();
+            if (root.exists() && !deleteRecursively(root)) {
+                throw new IOException("无法删除热更文件");
+            }
+            pendingReload = false;
+            Activity activity = getActivity();
+            if (activity == null || getBridge() == null) {
+                call.resolve(new JSObject().put("ok", true));
+                return;
+            }
+            activity.runOnUiThread(() -> {
+                try {
+                    getBridge().setServerAssetPath("public");
+                    call.resolve(new JSObject().put("ok", true));
+                } catch (Exception error) {
+                    resolveHotfixError(call, "回退内置版本失败：" + errorMessage(error));
+                }
+            });
+        } catch (Exception error) {
+            resolveHotfixError(call, "清除热更新失败：" + errorMessage(error));
+        }
+    }
+
+    private static void resolveHotfixError(PluginCall call, String message) {
+        call.resolve(new JSObject().put("ok", false).put("error", message));
+    }
+
+    private static String errorMessage(Exception error) {
+        return error.getMessage() == null ? error.getClass().getSimpleName() : error.getMessage();
+    }
+
+    private static String sha256Hex(byte[] bytes) throws Exception {
+        byte[] digest = MessageDigest.getInstance("SHA-256").digest(bytes);
+        char[] hex = "0123456789abcdef".toCharArray();
+        StringBuilder result = new StringBuilder(digest.length * 2);
+        for (byte value : digest) {
+            result.append(hex[(value >> 4) & 0x0f]);
+            result.append(hex[value & 0x0f]);
+        }
+        return result.toString();
+    }
+
+    private static void ensureDirectory(File directory) throws IOException {
+        if (directory.isDirectory()) return;
+        if (directory.exists() || !directory.mkdirs()) {
+            throw new IOException("无法创建热更目录");
+        }
+    }
+
+    private void copyAsset(String assetPath, File destination) throws Exception {
+        File parent = destination.getParentFile();
+        if (parent != null) ensureDirectory(parent);
+        File temp = new File(parent, destination.getName() + ".tmp");
+        try (InputStream input = getContext().getAssets().open(assetPath);
+             OutputStream output = new FileOutputStream(temp)) {
+            byte[] buffer = new byte[8192];
+            for (int count; (count = input.read(buffer)) != -1; ) {
+                output.write(buffer, 0, count);
+            }
+            output.flush();
+            if (output instanceof FileOutputStream) {
+                ((FileOutputStream) output).getFD().sync();
+            }
+        }
+        if (!temp.renameTo(destination)) {
+            temp.delete();
+            throw new IOException("无法写入热更资源：" + destination.getName());
+        }
+    }
+
+    private static String readText(File file) throws Exception {
+        try (FileInputStream input = new FileInputStream(file);
+             ByteArrayOutputStream output = new ByteArrayOutputStream()) {
+            byte[] buffer = new byte[8192];
+            for (int count; (count = input.read(buffer)) != -1; ) {
+                output.write(buffer, 0, count);
+            }
+            return new String(output.toByteArray(), StandardCharsets.UTF_8);
+        }
+    }
+
+    private static void writeTextAtomic(File target, String text) throws Exception {
+        File parent = target.getParentFile();
+        if (parent != null) ensureDirectory(parent);
+        File temp = new File(parent, target.getName() + ".tmp");
+        try (FileOutputStream output = new FileOutputStream(temp)) {
+            output.write(text.getBytes(StandardCharsets.UTF_8));
+            output.flush();
+            output.getFD().sync();
+        }
+        if (!temp.renameTo(target)) {
+            temp.delete();
+            throw new IOException("无法写入热更文件：" + target.getName());
+        }
+    }
+
+    private static boolean deleteRecursively(File target) {
+        if (target == null || !target.exists()) return true;
+        if (target.isDirectory()) {
+            File[] children = target.listFiles();
+            if (children != null) {
+                for (File child : children) {
+                    if (!deleteRecursively(child)) return false;
+                }
+            }
+        }
+        return target.delete();
     }
 }

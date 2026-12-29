@@ -276,6 +276,64 @@ appWindow.ShixiPlatform = {
     if (!Native) return false;
     try { await Native.copyText({ text }); return true; } catch (_error) { return false; }
   },
+  async getUpdateStatus() {
+    const fallback = {
+      canHotfix: false,
+      platform: 'android',
+      coreVersion: '',
+      activeHotfixVersion: '',
+      hotfixStatus: 'none',
+      pendingReload: false,
+    };
+    if (!Native || typeof Native.getUpdateStatus !== 'function') return fallback;
+    try {
+      const result = await Native.getUpdateStatus();
+      return result && typeof result === 'object' ? result : fallback;
+    } catch (_error) {
+      return fallback;
+    }
+  },
+  async installHotfix(payload) {
+    if (!Native || typeof Native.installHotfix !== 'function') {
+      return { ok: false, error: '当前环境不支持热更新' };
+    }
+    try {
+      const result = await Native.installHotfix(payload || {});
+      return result && typeof result === 'object' ? result : { ok: false, error: '原生热更接口返回无效结果' };
+    } catch (error) {
+      return { ok: false, error: error && error.message ? error.message : '安装热更新失败' };
+    }
+  },
+  async ackHotfix() {
+    if (!Native || typeof Native.ackHotfix !== 'function') return { ok: false };
+    try {
+      const result = await Native.ackHotfix();
+      if (result && typeof result === 'object') return result;
+      return { ok: result !== false };
+    } catch (_error) {
+      return { ok: false };
+    }
+  },
+  async reloadHotfix() {
+    if (!Native || typeof Native.reloadHotfix !== 'function') return false;
+    try {
+      const result = await Native.reloadHotfix();
+      return result === true || Boolean(result && result.ok === true);
+    } catch (_error) {
+      return false;
+    }
+  },
+  async clearHotfix() {
+    if (!Native || typeof Native.clearHotfix !== 'function') {
+      return { ok: false, error: '当前环境不支持热更新' };
+    }
+    try {
+      const result = await Native.clearHotfix();
+      return result && typeof result === 'object' ? result : { ok: false, error: '原生热更接口返回无效结果' };
+    } catch (error) {
+      return { ok: false, error: error && error.message ? error.message : '清除热更新失败' };
+    }
+  },
 };
 
 // Exposed only inside the local page for diagnostics; database bytes are never returned here.

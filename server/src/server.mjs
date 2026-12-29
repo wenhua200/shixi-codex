@@ -28,6 +28,9 @@ export function resolveConfig(env = process.env) {
     snapshotPath: env.SHIXI_SKILLS_SNAPSHOT ? path.resolve(env.SHIXI_SKILLS_SNAPSHOT) : path.join(serverRoot, 'data', 'official-skills.snapshot.json'),
     itemsSnapshotPath: env.SHIXI_ITEMS_SNAPSHOT ? path.resolve(env.SHIXI_ITEMS_SNAPSHOT) : path.join(serverRoot, 'data', 'official-items.snapshot.json'),
     indexPath: env.SHIXI_INDEX_HTML ? path.resolve(env.SHIXI_INDEX_HTML) : path.join(appRoot, 'index.html'),
+    hotfixIndexPath: env.SHIXI_HOTFIX_INDEX_HTML ? path.resolve(env.SHIXI_HOTFIX_INDEX_HTML) : '',
+    hotfixStatePath: env.SHIXI_HOTFIX_STATE_PATH ? path.resolve(env.SHIXI_HOTFIX_STATE_PATH) : '',
+    coreVersion: env.SHIXI_CORE_VERSION || '',
     adminToken: env.SHIXI_ADMIN_TOKEN || '',
   };
 }
@@ -40,6 +43,9 @@ export async function startServer({ env = process.env, quiet = false } = {}) {
   const server = createApp({
     store,
     indexPath: config.indexPath,
+    hotfixIndexPath: config.hotfixIndexPath,
+    hotfixStatePath: config.hotfixStatePath,
+    coreVersion: config.coreVersion,
     adminToken: config.adminToken,
     disableAdminSync: env.SHIXI_DISABLE_ADMIN_SYNC === '1',
   });

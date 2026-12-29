@@ -10,6 +10,7 @@ server/data/*.bak
 cloud/backups/
 cloud/.wrangler/
 cloud/dist/
+cloud/public/updates/index.html
 .dev.vars
 
 # 密钥、证书与本地环境变量

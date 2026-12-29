@@ -1,7 +1,7 @@
 // HTTP API + static hosting for the single-file character card.
 // Deliberately contains no dice logic and no QQ identity mapping.
 import http from 'node:http';
-import { readFileSync, existsSync } from 'node:fs';
+import { readFileSync, writeFileSync, renameSync, unlinkSync, existsSync } from 'node:fs';
 import path from 'node:path';
 import { timingSafeEqual } from 'node:crypto';
 import { HttpError, badRequest, notFound, payloadTooLarge, unsupportedMedia } from './errors.mjs';
@@ -99,7 +99,26 @@ function decodeSegment(segment) {
   try { return decodeURIComponent(segment); } catch (error) { throw badRequest('URL 路径编码无效'); }
 }
 
-export function createApp({ store, indexPath, adminToken = '', disableAdminSync = false }) {
+function writeJsonAtomic(filePath, value) {
+  const tempPath = `${filePath}.${process.pid}.${Date.now()}.tmp`;
+  try {
+    writeFileSync(tempPath, JSON.stringify(value, null, 2), 'utf8');
+    renameSync(tempPath, filePath);
+  } catch (error) {
+    try { unlinkSync(tempPath); } catch (_cleanupError) { /* nothing to clean up */ }
+    throw error;
+  }
+}
+
+export function createApp({
+  store,
+  indexPath,
+  hotfixIndexPath = '',
+  hotfixStatePath = '',
+  coreVersion = '',
+  adminToken = '',
+  disableAdminSync = false,
+}) {
   if (!store) throw new Error('createApp requires a store');
   if (!indexPath) throw new Error('createApp requires indexPath');
 
@@ -329,19 +348,66 @@ export function createApp({ store, indexPath, adminToken = '', disableAdminSync 
 
   function serveIndex(req, res) {
     if (req.method !== 'GET' && req.method !== 'HEAD') return sendEmpty(res, 405, { Allow: 'GET, HEAD' });
-    if (!existsSync(indexPath)) {
-      const body = 'index.html not built yet. Run the frontend build first.';
-      res.writeHead(503, { ...baseHeaders(), 'Content-Type': 'text/plain; charset=utf-8', 'Content-Length': Buffer.byteLength(body) });
-      return res.end(body);
+    let selectedPath = indexPath;
+    let hotfixVersion = '';
+    try {
+      if (hotfixIndexPath && hotfixStatePath && existsSync(hotfixIndexPath) && existsSync(hotfixStatePath)) {
+        const state = JSON.parse(readFileSync(hotfixStatePath, 'utf8'));
+        const compatible = state && state.active === true
+          && (!coreVersion || !state.coreVersion || state.coreVersion === coreVersion);
+        if (compatible && state.status === 'verified') {
+          selectedPath = hotfixIndexPath;
+          hotfixVersion = String(state.version || '');
+        } else if (compatible && state.status === 'pending') {
+          const attempts = Number(state.attempts) || 0;
+          if (attempts < 2) {
+            state.attempts = attempts + 1;
+            writeJsonAtomic(hotfixStatePath, state);
+            selectedPath = hotfixIndexPath;
+            hotfixVersion = String(state.version || '');
+          } else {
+            state.active = false;
+            state.status = 'rolled_back';
+            writeJsonAtomic(hotfixStatePath, state);
+          }
+        }
+      }
+    } catch (_error) {
+      selectedPath = indexPath;
+      hotfixVersion = '';
     }
-    const body = readFileSync(indexPath);
-    res.writeHead(200, {
+    let body = null;
+    try {
+      body = readFileSync(selectedPath);
+    } catch (_error) {
+      if (selectedPath !== indexPath) {
+        selectedPath = indexPath;
+        hotfixVersion = '';
+      }
+    }
+    if (body === null) {
+      if (!existsSync(indexPath)) {
+        const message = 'index.html not built yet. Run the frontend build first.';
+        res.writeHead(503, { ...baseHeaders(), 'Content-Type': 'text/plain; charset=utf-8', 'Content-Length': Buffer.byteLength(message) });
+        return res.end(message);
+      }
+      try {
+        body = readFileSync(indexPath);
+      } catch (_error) {
+        const message = 'index.html is not readable. Run the frontend build first.';
+        res.writeHead(503, { ...baseHeaders(), 'Content-Type': 'text/plain; charset=utf-8', 'Content-Length': Buffer.byteLength(message) });
+        return res.end(message);
+      }
+    }
+    const headers = {
       ...baseHeaders(),
       'Content-Type': 'text/html; charset=utf-8',
       'Content-Length': body.length,
       'Cache-Control': 'no-cache',
       'Content-Security-Policy': "default-src 'self'; style-src 'self' 'unsafe-inline'; script-src 'self' 'unsafe-inline'; img-src 'self' https://not-don-quixote.kdns.fr data: blob:; connect-src 'self' https://not-don-quixote.kdns.fr; font-src 'self' data:; object-src 'none'; base-uri 'none'; frame-ancestors 'none'",
-    });
+    };
+    if (selectedPath !== indexPath && hotfixVersion) headers['X-Shixi-Hotfix'] = hotfixVersion;
+    res.writeHead(200, headers);
     res.end(req.method === 'HEAD' ? undefined : body);
   }
 

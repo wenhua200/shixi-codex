@@ -411,3 +411,88 @@ test('旧版 1.3.0 Excel 角色卡导入：解析模块、按钮、自动分流�
   assert.equal(usages.length, 2, '旧版 Excel 导入不得在 src/app.js 新增 localStorage 调用');
   for (const usage of usages) assert.match(usage, /SERVER_ACTIVE_KEY/);
 });
+
+test('前端热更新：清单检查、自动健康确认、更新横幅与大版本提醒标记齐全', () => {
+  const cloudClient = read('src/cloud-client.js');
+  const buildSource = read('src/build.mjs');
+  const mergedCopy = readCopySource();
+
+  // 构建时版本注入：packaging/package.json 优先，SHIXI_HOTFIX_VERSION 可覆盖。
+  assert.ok(buildSource.includes("readFileSync(path.join(here, '..', 'packaging', 'package.json'), 'utf8')"), 'build.mjs 应尝试读取 packaging/package.json 的版本');
+  assert.ok(buildSource.includes('SHIXI_HOTFIX_VERSION'), 'build.mjs 应支持 SHIXI_HOTFIX_VERSION 覆盖版本');
+  assert.ok(buildSource.includes('window.SHIXI_APP_VERSION = '), 'build.mjs 应在构建时注入 SHIXI_APP_VERSION');
+  assert.ok(buildSource.includes("version = '0.4.1'"), 'build.mjs 应提供 0.4.1 兜底版本');
+  assert.match(bundle, /window\.SHIXI_APP_VERSION\s*=\s*"[^"]+"/, 'index.html 应内联 window.SHIXI_APP_VERSION');
+  assert.ok(appSource.includes('window.SHIXI_APP_VERSION'), 'src/app.js 应读取 window.SHIXI_APP_VERSION');
+
+  // 云端客户端：版本比较、清单拉取、热更下载校验与安装包忽略记录。
+  for (const marker of [
+    'compareVersions', 'fetchUpdateManifest', 'downloadHotfixHtml',
+    'getDismissedInstallerVersion', 'setDismissedInstallerVersion',
+    '/updates/manifest.json', "cache: 'no-store'", 'crypto.subtle.digest',
+    'TextDecoder', 'shixi-codex:dismissed-installer:v1', 'resolveHotfixUrl',
+  ]) {
+    assert.ok(cloudClient.includes(marker), 'src/cloud-client.js 缺少热更新标记：' + marker);
+    assert.ok(bundle.includes(marker), 'index.html 未内联热更新标记（请重建前端）：' + marker);
+  }
+  assert.match(cloudClient, /function compareVersions\(a, b\)/, 'cloud-client.js 应实现 compareVersions');
+  assert.match(cloudClient, /async function fetchUpdateManifest\(/, 'cloud-client.js 应实现 fetchUpdateManifest');
+  assert.match(cloudClient, /async function downloadHotfixHtml\(/, 'cloud-client.js 应实现 downloadHotfixHtml');
+  assert.match(cloudClient, /function getDismissedInstallerVersion\(/, 'cloud-client.js 应实现 getDismissedInstallerVersion');
+  assert.match(cloudClient, /function setDismissedInstallerVersion\(/, 'cloud-client.js 应实现 setDismissedInstallerVersion');
+  assert.ok(cloudClient.includes('compareVersions,\n    fetchUpdateManifest,') || cloudClient.includes('compareVersions,\r\n    fetchUpdateManifest,'), 'cloud-client.js 应导出更新相关接口');
+  assert.ok(cloudClient.includes('UPDATE_TIMEOUT_MS = 10000'), '更新清单与热更下载应使用 10 秒超时');
+
+  // 界面骨架：更新横幅位于顶栏与主内容之间，侧栏底部有版本入口。
+  for (const marker of ['id="updateBanner"', 'class="update-banner"', 'role="status"', 'id="appVersionBtn"', 'data-action="open-update-dialog"', 'id="appVersionText"']) {
+    assert.ok(template.includes(marker), 'src/template.html 缺少更新界面标记：' + marker);
+    assert.ok(bundle.includes(marker), 'index.html 缺少更新界面标记（请重建前端）：' + marker);
+  }
+  const bannerIndex = template.indexOf('id="updateBanner"');
+  const mainIndex = template.indexOf('<main id="main"');
+  const headerIndex = template.indexOf('<header class="topbar">');
+  assert.ok(bannerIndex > headerIndex && bannerIndex < mainIndex, '更新横幅应位于 header.topbar 与 main#main 之间');
+  assert.match(template, /id="updateBanner" class="update-banner" role="status" hidden/, '更新横幅默认应隐藏');
+
+  // 应用层：原生壳可选方法安全判空、自动确认、静默检查与安装包忽略。
+  for (const marker of [
+    'window.SHIXI_APP_VERSION', 'checkAppUpdates', 'ackHotfixIfSupported', 'ackHotfix',
+    'getUpdateStatus', 'installHotfix', 'reloadHotfix', 'clearHotfix', 'ackHotfix',
+    'updateBanner', 'appVersionBtn', 'fetchUpdateManifest', 'downloadHotfixHtml', 'compareVersions',
+    'getDismissedInstallerVersion', 'setDismissedInstallerVersion', 'renderUpdateBanner',
+    'renderUpdateDialogHtml', 'open-update-dialog', 'update-check', 'update-reload',
+    'update-banner-dismiss', 'update-ignore-installer', 'update-rollback',
+    '2200', '{ silent: true }', '新补丁已就绪', '立即刷新生效', '稍后', '发现新安装包',
+    '前往下载', '忽略', '立即检查更新', '回退到安装包内置版本（清除热更）',
+  ]) {
+    assert.ok(appSource.includes(marker), 'src/app.js 缺少热更新标记：' + marker);
+    assert.ok(bundle.includes(marker), 'index.html 未内联热更新标记（请重建前端）：' + marker);
+  }
+  assert.match(appSource, /const APP_VERSION = \(typeof window\.SHIXI_APP_VERSION === 'string'/, 'app.js 应安全读取构建注入的版本');
+  assert.match(appSource, /async function checkAppUpdates\(\{ silent = false \} = \{\}\)/, 'app.js 应实现 checkAppUpdates({ silent = false })');
+  assert.match(appSource, /window\.ShixiPlatform\?\.ackHotfix\?\.\(\)|typeof api\.ackHotfix === 'function'/, 'app.js 应安全调用 ShixiPlatform.ackHotfix');
+  assert.ok(appSource.includes("ackHotfixIfSupported();"), 'init() 应立刻静默调用 ackHotfixIfSupported()');
+  assert.ok(appSource.includes('checkAppUpdates({ silent: true }).catch(() => {});'), 'init() 应静默执行 checkAppUpdates({ silent: true })');
+  assert.ok(appSource.includes('}, 2200);'), 'init() 应延迟 2.2 秒检查更新');
+  assert.ok(appSource.includes("loadPlatformUpdateStatus().catch(() => {});"), 'init() 应刷新当前运行前端版本');
+
+  // 样式：更新横幅、版本入口与版本管理弹窗。
+  for (const cls of ['.update-banner', '.update-banner-inner', '.update-banner-actions', '.version-chip', '.update-card', '.update-version-grid', '.update-actions', '.update-rollback-btn']) {
+    assert.ok(styles.includes(cls), 'src/styles.css 缺少热更新样式：' + cls);
+    assert.ok(bundle.includes(cls), 'index.html 缺少热更新样式（请重建前端）：' + cls);
+  }
+
+  // 文案：新增 UI-UPD-* 与 UPD-*（重复 ID 会被 readCopySource 拒绝）。
+  for (const id of [
+    'UI-UPD-TITLE', 'UI-UPD-CHECK', 'UI-UPD-RELOAD', 'UI-UPD-LATER', 'UI-UPD-DOWNLOAD',
+    'UI-UPD-IGNORE', 'UI-UPD-ROLLBACK', 'UI-UPD-BANNER-HOTFIX', 'UI-UPD-BANNER-INSTALLER',
+    'UI-UPD-BUTTON-TITLE', 'UPD-01', 'UPD-02', 'UPD-03', 'UPD-04',
+  ]) {
+    assert.ok(mergedCopy[id] && mergedCopy[id][0], '应有版本与热更新文案：' + id);
+    assert.ok(bundle.includes(mergedCopy[id][0]), 'index.html 应内联版本与热更新文案：' + id);
+  }
+
+  const usages = [...appSource.matchAll(/localStorage\.(?:getItem|setItem)\(([^)]*)\)/g)].map(match => match[0]);
+  assert.equal(usages.length, 2, '前端热更新不得在 src/app.js 新增 localStorage 调用，忽略记录应封装在 cloud-client.js');
+  for (const usage of usages) assert.match(usage, /SERVER_ACTIVE_KEY/);
+});

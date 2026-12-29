@@ -22,6 +22,19 @@ const cloudClient = escapeScript(read('cloud-client.js'));
 const app = escapeScript(read('app.js'));
 const copy = JSON.stringify(readCopySource());
 
+function resolveAppVersion() {
+  let version = '0.4.1';
+  try {
+    const pkg = JSON.parse(readFileSync(path.join(here, '..', 'packaging', 'package.json'), 'utf8').replace(/^\uFEFF/, ''));
+    if (pkg && typeof pkg.version === 'string' && pkg.version.trim()) version = pkg.version.trim();
+  } catch (error) { /* packaging metadata is optional while developing the frontend */ }
+  const hotfixVersion = String(process.env.SHIXI_HOTFIX_VERSION || '').trim();
+  if (hotfixVersion) version = hotfixVersion;
+  return version;
+}
+
+const appVersion = resolveAppVersion();
+
 let html = template.replace('/*__STYLES__*/', () => styles);
 html = html.replace('/*__DATA__*/', () => data);
 html = html.replace('/*__SKILL_SCHEMA__*/', () => skillSchema);
@@ -29,10 +42,10 @@ html = html.replace('/*__SKILL_TOOLS__*/', () => skillTools);
 html = html.replace('/*__MAGIC_TOOLS__*/', () => magicTools);
 html = html.replace('/*__FORMULA_TOOLS__*/', () => formulaTools);
 html = html.replace('/*__ITEM_TOOLS__*/', () => itemTools);
-html = html.replace('/*__COPY__*/', () => 'window.SHIXI_UI_COPY = ' + copy + ';');
+html = html.replace('/*__COPY__*/', () => 'window.SHIXI_APP_VERSION = ' + JSON.stringify(appVersion) + ';\nwindow.SHIXI_UI_COPY = ' + copy + ';');
 html = html.replace('/*__CLOUD_CLIENT__*/', () => cloudClient);
 html = html.replace('/*__XLSX_IMPORT__*/', () => xlsxImport);
 html = html.replace('/*__APP__*/', () => app);
 
 process.stdout.write(html);
-process.stderr.write(`Bundle: ${(Buffer.byteLength(html, 'utf8') / 1024).toFixed(1)} KiB (single-file frontend, CSS/JS/data inlined)\nTarget: ${path.resolve(here, '..', 'index.html')}\n`);
+process.stderr.write(`Bundle: ${(Buffer.byteLength(html, 'utf8') / 1024).toFixed(1)} KiB (single-file frontend, CSS/JS/data inlined, version ${appVersion})\nTarget: ${path.resolve(here, '..', 'index.html')}\n`);

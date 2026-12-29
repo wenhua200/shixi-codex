@@ -1028,3 +1028,62 @@ test('时隙卡册云端服务端到端', async (t) => {
     assert.equal(denied.headers.get('access-control-allow-origin'), '*');
   });
 });
+
+test('热更静态资源：ASSETS 转发、CORS 与缓存头', async () => {
+  const seen = [];
+  const assetEnv = {
+    ASSETS: {
+      async fetch(request) {
+        const pathname = new URL(request.url).pathname;
+        seen.push(pathname);
+        if (pathname === '/updates/manifest.json') {
+          return new Response(JSON.stringify({ schemaVersion: 1, hotfix: { version: '0.4.1' } }), {
+            status: 200,
+            headers: { 'Content-Type': 'application/json; charset=utf-8' },
+          });
+        }
+        if (pathname === '/updates/index.html') {
+          return new Response('<!doctype html><title>时隙卡册</title>', {
+            status: 200,
+            headers: { 'Content-Type': 'text/html; charset=utf-8' },
+          });
+        }
+        return new Response('not found', { status: 404 });
+      },
+    },
+  };
+
+  const manifest = await call('/updates/manifest.json', { env: assetEnv, client: false });
+  assert.equal(manifest.status, 200);
+  assert.equal(manifest.headers.get('access-control-allow-origin'), '*');
+  assert.equal(manifest.headers.get('cache-control'), 'no-cache');
+  assert.equal(manifest.data.schemaVersion, 1);
+  assert.equal(manifest.data.hotfix.version, '0.4.1');
+
+  const index = await call('/updates/index.html', { env: assetEnv, client: false });
+  assert.equal(index.status, 200);
+  assert.match(index.headers.get('content-type'), /text\/html/);
+  assert.equal(index.headers.get('access-control-allow-origin'), '*');
+  assert.equal(index.headers.get('cache-control'), 'public, max-age=300');
+  assert.match(index.text, /时隙卡册/);
+
+  const preflight = await call('/updates/manifest.json', {
+    env: assetEnv,
+    method: 'OPTIONS',
+    client: false,
+    headers: {
+      Origin: 'https://client.example',
+      'Access-Control-Request-Method': 'GET',
+      'Access-Control-Request-Headers': 'content-type',
+    },
+  });
+  assert.equal(preflight.status, 204);
+  assert.equal(preflight.headers.get('access-control-allow-origin'), '*');
+  assert.match(preflight.headers.get('access-control-allow-methods'), /GET/);
+  assert.match(preflight.headers.get('access-control-allow-headers'), /Content-Type/i);
+
+  const missing = await call('/updates/not-found.json', { env: assetEnv, client: false });
+  assert.equal(missing.status, 404);
+  assert.equal(missing.headers.get('access-control-allow-origin'), '*');
+  assert.deepEqual(seen, ['/updates/manifest.json', '/updates/index.html']);
+});

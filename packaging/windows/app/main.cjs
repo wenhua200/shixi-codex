@@ -9,13 +9,18 @@ const fsp = require('node:fs/promises');
 const path = require('node:path');
 const http = require('node:http');
 const net = require('node:net');
+const crypto = require('node:crypto');
 
 const HOST = '127.0.0.1';
 const PORT = 8787;
 const BASE_URL = `http://${HOST}:${PORT}`;
 const MAX_BACKUP_BYTES = 15 * 1024 * 1024;
+const MAX_HOTFIX_BYTES = 8 * 1024 * 1024;
 const userDataDir = process.env.SHIXI_DESKTOP_DATA_DIR || path.join(app.getPath('appData'), 'ShixiCodex');
 app.setPath('userData', userDataDir);
+const hotfixDir = path.join(userDataDir, 'hotfix');
+const hotfixIndexPath = path.join(hotfixDir, 'index.html');
+const hotfixStatePath = path.join(hotfixDir, 'state.json');
 
 let mainWindow = null;
 let backendChild = null;
@@ -26,6 +31,32 @@ let appQuitting = false;
 let allowQuit = false;
 let shutdownTask = null;
 let logFile = path.join(userDataDir, 'logs', 'backend.log');
+let pendingReload = false;
+
+function writeTextAtomicSync(filePath, text) {
+  fs.mkdirSync(path.dirname(filePath), { recursive: true });
+  const tempPath = `${filePath}.${process.pid}.${crypto.randomBytes(6).toString('hex')}.tmp`;
+  try {
+    fs.writeFileSync(tempPath, text, 'utf8');
+    fs.renameSync(tempPath, filePath);
+  } catch (error) {
+    try { fs.unlinkSync(tempPath); } catch (_cleanupError) { /* nothing to clean up */ }
+    throw error;
+  }
+}
+
+function readHotfixState() {
+  try {
+    const state = JSON.parse(fs.readFileSync(hotfixStatePath, 'utf8'));
+    return state && typeof state === 'object' && !Array.isArray(state) ? state : null;
+  } catch (_error) {
+    return null;
+  }
+}
+
+function writeHotfixState(state) {
+  writeTextAtomicSync(hotfixStatePath, JSON.stringify(state, null, 2));
+}
 
 function resourceRoots() {
   if (app.isPackaged) {
@@ -153,6 +184,9 @@ async function startBackend() {
     SHIXI_SKILLS_SNAPSHOT: config.skillsSnapshot,
     SHIXI_ITEMS_SNAPSHOT: config.itemsSnapshot,
     SHIXI_INDEX_HTML: config.indexPath,
+    SHIXI_HOTFIX_INDEX_HTML: hotfixIndexPath,
+    SHIXI_HOTFIX_STATE_PATH: hotfixStatePath,
+    SHIXI_CORE_VERSION: app.getVersion(),
     SHIXI_ADMIN_TOKEN: '',
     SHIXI_DISABLE_ADMIN_SYNC: '1',
   };
@@ -297,6 +331,85 @@ function registerIpc() {
     clipboard.writeText(text);
     return { ok: true };
   });
+  ipcMain.handle('shixi:update-status', async event => {
+    requireTrusted(event);
+    const state = readHotfixState();
+    return {
+      canHotfix: true,
+      platform: 'windows',
+      coreVersion: app.getVersion(),
+      activeHotfixVersion: state && state.active === true && typeof state.version === 'string' ? state.version : '',
+      hotfixStatus: state && typeof state.status === 'string' ? state.status : 'none',
+      pendingReload,
+    };
+  });
+  ipcMain.handle('shixi:install-hotfix', async (event, payload) => {
+    requireTrusted(event);
+    try {
+      const html = payload && payload.html;
+      const version = payload && payload.version;
+      const sha256 = payload && payload.sha256;
+      const notes = payload && typeof payload.notes === 'string' ? payload.notes : '';
+      if (typeof html !== 'string' || !html) return { ok: false, error: '热更页面内容为空' };
+      if (Buffer.byteLength(html, 'utf8') > MAX_HOTFIX_BYTES) return { ok: false, error: '热更页面超过 8 MB' };
+      if (!html.includes('<!doctype html>') || !html.includes('window.SHIXI_UI_COPY')) {
+        return { ok: false, error: '热更页面不是有效的时隙卡册前端' };
+      }
+      if (typeof version !== 'string' || !version.trim()) return { ok: false, error: '缺少热更版本号' };
+      if (typeof sha256 !== 'string' || !/^[0-9a-f]{64}$/.test(sha256)) return { ok: false, error: 'SHA-256 格式无效' };
+      const actualSha256 = crypto.createHash('sha256').update(html, 'utf8').digest('hex');
+      if (actualSha256 !== sha256) return { ok: false, error: 'SHA-256 校验失败' };
+      writeTextAtomicSync(hotfixIndexPath, html);
+      writeHotfixState({
+        active: true,
+        status: 'pending',
+        attempts: 0,
+        coreVersion: app.getVersion(),
+        version: version.trim(),
+        sha256: actualSha256,
+        notes,
+        installedAt: new Date().toISOString(),
+      });
+      pendingReload = true;
+      return { ok: true, version: version.trim() };
+    } catch (error) {
+      return { ok: false, error: error && error.message ? error.message : '安装热更新失败' };
+    }
+  });
+  ipcMain.handle('shixi:ack-hotfix', async event => {
+    requireTrusted(event);
+    try {
+      const state = readHotfixState();
+      if (state && state.active === true && state.status === 'pending') {
+        state.status = 'verified';
+        state.attempts = 0;
+        writeHotfixState(state);
+        pendingReload = false;
+      }
+      return { ok: true };
+    } catch (error) {
+      return { ok: false, error: error && error.message ? error.message : '确认热更新失败' };
+    }
+  });
+  ipcMain.handle('shixi:reload-hotfix', async event => {
+    requireTrusted(event);
+    pendingReload = false;
+    if (!mainWindow || mainWindow.isDestroyed()) return false;
+    mainWindow.reload();
+    return true;
+  });
+  ipcMain.handle('shixi:clear-hotfix', async event => {
+    requireTrusted(event);
+    try {
+      fs.rmSync(hotfixIndexPath, { force: true });
+      fs.rmSync(hotfixStatePath, { force: true });
+      pendingReload = false;
+      if (mainWindow && !mainWindow.isDestroyed()) mainWindow.reload();
+      return { ok: true };
+    } catch (error) {
+      return { ok: false, error: error && error.message ? error.message : '清除热更新失败' };
+    }
+  });
 }
 
 function createWindow() {
@@ -323,7 +436,11 @@ function createWindow() {
     if (details && typeof details.url === 'string') {
       try {
         const target = new URL(details.url);
-        if (target.protocol === 'https:' && target.hostname === 'not-don-quixote.kdns.fr') {
+        const allowed = target.protocol === 'https:' && (
+          target.hostname === 'not-don-quixote.kdns.fr'
+          || (target.hostname === 'github.com' && target.pathname.startsWith('/wenhua200/shixi-codex'))
+        );
+        if (allowed) {
           shell.openExternal(details.url);
         }
       } catch (_error) { /* ignore invalid URLs */ }

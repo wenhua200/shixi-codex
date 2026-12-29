@@ -1,5 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { openStore } from '../src/store.mjs';
@@ -9,10 +11,16 @@ const here = path.dirname(fileURLToPath(import.meta.url));
 const snapshotPath = path.resolve(here, '..', 'data', 'official-skills.snapshot.json');
 const indexPath = path.resolve(here, '..', '..', 'index.html');
 
-async function startTestServer({ adminToken = '', seed = true } = {}) {
+async function startTestServer({
+  adminToken = '',
+  seed = true,
+  hotfixIndexPath = '',
+  hotfixStatePath = '',
+  coreVersion = '',
+} = {}) {
   const store = openStore({ dbPath: ':memory:', snapshotPath });
   if (seed) store.seedOfficialFromFile(snapshotPath);
-  const server = createApp({ store, indexPath, adminToken });
+  const server = createApp({ store, indexPath, adminToken, hotfixIndexPath, hotfixStatePath, coreVersion });
   await new Promise((resolve, reject) => { server.once('error', reject); server.listen(0, '127.0.0.1', resolve); });
   const base = `http://127.0.0.1:${server.address().port}`;
   return {
@@ -642,4 +650,82 @@ test('官方目录云端同步应用接口：非 admin 路径可替换官方技�
 
   assert.equal(app.store.officialMeta().skillCount, 1);
   assert.equal(app.store.officialItemsMeta().itemCount, 1);
+});
+
+test('本地热更托管：verified 生效、pending 两次未确认自动回滚、核心版本不匹配忽略旧热更', async t => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'shixi-hotfix-'));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  const hotfixIndexPath = path.join(dir, 'index.html');
+  const hotfixStatePath = path.join(dir, 'state.json');
+  const hotfixHtml = '<!doctype html><title>hotfix</title><div id="hotfix-marker">HOTFIX</div>';
+  const originalHtml = fs.readFileSync(indexPath, 'utf8');
+  fs.writeFileSync(hotfixIndexPath, hotfixHtml, 'utf8');
+
+  async function withHotfixServer(state, coreVersion, check) {
+    fs.writeFileSync(hotfixStatePath, JSON.stringify(state), 'utf8');
+    const app = await startTestServer({ hotfixIndexPath, hotfixStatePath, coreVersion });
+    try {
+      await check(app);
+    } finally {
+      await app.close();
+    }
+    return JSON.parse(fs.readFileSync(hotfixStatePath, 'utf8'));
+  }
+
+  await withHotfixServer({
+    active: true,
+    status: 'verified',
+    attempts: 0,
+    coreVersion: '0.4.1',
+    version: '0.4.2-hotfix',
+  }, '0.4.1', async app => {
+    const result = await call(app.base, 'GET', '/');
+    assert.equal(result.status, 200);
+    assert.equal(result.text, hotfixHtml);
+    assert.equal(result.headers.get('x-shixi-hotfix'), '0.4.2-hotfix');
+  });
+
+  await withHotfixServer({
+    active: true,
+    status: 'pending',
+    attempts: 0,
+    coreVersion: '0.4.1',
+    version: '0.4.2-hotfix',
+  }, '0.4.1', async app => {
+    const first = await call(app.base, 'GET', '/');
+    assert.equal(first.status, 200);
+    assert.equal(first.text, hotfixHtml);
+    assert.equal(first.headers.get('x-shixi-hotfix'), '0.4.2-hotfix');
+    assert.equal(JSON.parse(fs.readFileSync(hotfixStatePath, 'utf8')).attempts, 1);
+
+    const second = await call(app.base, 'GET', '/');
+    assert.equal(second.status, 200);
+    assert.equal(second.text, hotfixHtml);
+    assert.equal(second.headers.get('x-shixi-hotfix'), '0.4.2-hotfix');
+    assert.equal(JSON.parse(fs.readFileSync(hotfixStatePath, 'utf8')).attempts, 2);
+
+    const third = await call(app.base, 'GET', '/');
+    assert.equal(third.status, 200);
+    assert.equal(third.text, originalHtml);
+    assert.equal(third.headers.get('x-shixi-hotfix'), null);
+  }).then(state => {
+    assert.equal(state.active, false);
+    assert.equal(state.status, 'rolled_back');
+  });
+
+  const ignoredState = await withHotfixServer({
+    active: true,
+    status: 'verified',
+    attempts: 0,
+    coreVersion: '0.4.0',
+    version: '0.4.2-hotfix',
+  }, '0.4.1', async app => {
+    const result = await call(app.base, 'GET', '/');
+    assert.equal(result.status, 200);
+    assert.equal(result.text, originalHtml);
+    assert.equal(result.headers.get('x-shixi-hotfix'), null);
+  });
+  assert.equal(ignoredState.active, true);
+  assert.equal(ignoredState.status, 'verified');
+  assert.equal(ignoredState.coreVersion, '0.4.0');
 });

@@ -15,8 +15,8 @@ const appRoot = path.resolve(packaging, '..');
 const externalBuild = process.env.SHIXI_BUILD_ROOT || path.join(os.homedir(), 'shixi-build');
 const stage = path.join(here, 'stage');
 const runtimeSource = path.join(externalBuild, 'node-v24.22.2-win-x64');
-const releaseRoot = path.join(appRoot, 'release', '0.4.0');
-const artifactName = 'ShixiCodex-0.4.0-win-x64-setup.exe';
+const releaseRoot = path.join(appRoot, 'release', '0.4.1');
+const artifactName = 'ShixiCodex-0.4.1-win-x64-setup.exe';
 
 function resetDirectory(dir) {
   if (fs.existsSync(dir)) fs.rmSync(dir, { recursive: true, force: true });
@@ -98,7 +98,7 @@ async function main() {
       createDesktopShortcut: true,
       createStartMenuShortcut: true,
       shortcutName: '时隙卡册',
-      uninstallDisplayName: '时隙卡册 0.4.0',
+      uninstallDisplayName: '时隙卡册 0.4.1',
       deleteAppDataOnUninstall: false,
       runAfterFinish: true,
       differentialPackage: false,
