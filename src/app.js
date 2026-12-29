@@ -7029,7 +7029,7 @@
       const markerOn = equippedMarkerCount(current);
       const baseSpells = Array.isArray(settings.magicBaseSpells) ? settings.magicBaseSpells : [];
       const totalSpellSlots = classSkillLevel(current, '魔法师') + bonus;
-      cards.push(`<details class="core-gear-card magic-base-gear" open>
+      cards.push(`<details class="core-gear-card magic-base-gear" data-persist-open="core-gear:magic-base">
         <summary class="core-gear-summary"><span class="core-gear-summary-main"><span class="core-gear-badge">职业核心 · 双向同步</span><span class="core-gear-title">${icon('skills')}<strong>${esc(uiLabel('UI-SK-MAGIC-BASE-TITLE', '法术基盘'))}</strong><small>${esc(base.label)}</small></span></span><span class="core-gear-summary-stats">法术位加值 +${fmt(bonus)} · 普通标志物 ${markerOn} / ${markerCap} · 自带法术 ${baseSpells.length} 项</span><span class="core-gear-chevron">${icon('chevron')}</span></summary>
         <div class="core-gear-body">
           <div class="core-gear-grid">
@@ -7048,11 +7048,12 @@
         const name = String(marker.name || '').trim() || (isCore ? '未命名核心标志物' : '未命名标志物');
         const spells = Array.isArray(marker.addedSpells) ? marker.addedSpells : [];
         const enhancements = Array.isArray(marker.enhancements) ? marker.enhancements : [];
-        return `<article class="core-gear-card magic-marker-gear ${active ? '' : 'is-standby'}">
-          <div class="core-gear-summary">
-            <div class="core-gear-summary-main"><span class="core-gear-badge">职业核心 · 双向同步</span><span class="core-gear-title">${qualityBadgeHtml(marker.quality)}<strong>${esc(name)}</strong>${isCore ? '<span class="core-gear-pill core">始终装载</span>' : `<span class="core-gear-pill ${active ? 'on' : 'off'}">${active ? '已装载' : '未装载'}</span>`}</span></div>
-            <div class="core-gear-summary-stats">${spells.length} 个法术 · ${enhancements.length} 条效果/增幅</div>
-          </div>
+        return `<details class="core-gear-card magic-marker-gear ${active ? '' : 'is-standby'}" data-persist-open="core-gear:marker:${esc(marker.id)}">
+          <summary class="core-gear-summary">
+            <span class="core-gear-summary-main"><span class="core-gear-badge">职业核心 · 双向同步</span><span class="core-gear-title">${qualityBadgeHtml(marker.quality)}<strong>${esc(name)}</strong>${isCore ? '<span class="core-gear-pill core">始终装载</span>' : `<span class="core-gear-pill ${active ? 'on' : 'off'}">${active ? '已装载' : '未装载'}</span>`}</span></span>
+            <span class="core-gear-summary-stats">${spells.length} 个法术 · ${enhancements.length} 条效果/增幅</span>
+            <span class="core-gear-chevron">${icon('chevron')}</span>
+          </summary>
           <div class="core-gear-body">
             <div class="core-gear-grid">
               <div class="core-gear-stat"><span>品质</span><strong>${esc(marker.quality || '未标品质')}</strong></div>
@@ -7066,7 +7067,7 @@
               <button type="button" class="btn btn-primary btn-sm" data-action="edit-marker" data-id="${esc(marker.id)}">${icon('edit')}编辑标志物</button>
             </div>
           </div>
-        </article>`;
+        </details>`;
       };
       if (settings.magicCore) cards.push(markerCard(settings.magicCore, true));
       settings.magicMarkers.forEach(marker => cards.push(markerCard(marker, false)));

@@ -75,6 +75,7 @@ function main() {
   }
 
   const now = new Date().toISOString();
+  const hotfixUrl = `${HOTFIX_URL}?v=${encodeURIComponent(version)}&h=${sha256.slice(0, 12)}`;
   const manifest = {
     schemaVersion: 1,
     hotfix: {
@@ -83,7 +84,7 @@ function main() {
       minCoreVersion,
       sha256,
       sizeBytes,
-      url: HOTFIX_URL,
+      url: hotfixUrl,
       notes,
       publishedAt: now,
     },
