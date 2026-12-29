@@ -694,3 +694,49 @@ test('第一批 UI/UX 优化：分组导航、保存状态、动态视口、安�
   assert.match(styles, /dialog\.modal\s*\{[^}]*min\(88dvh, 820px\)/, 'dialog.modal 应补 88dvh 回退');
   assert.match(styles, /\.modal-card\s*\{[^}]*max-height:\s*88vh;\s*max-height:\s*88dvh;/, '.modal-card 应补 88dvh 回退');
 });
+
+test('第二批 UI/UX 优化：手机底栏、物品更多菜单、概览快调与技能展开标记齐全，且 localStorage 用法不变', () => {
+  const shellSource = read('src/copy/shell.md');
+  const newCopy = {
+    'UI-BNAV-OVERVIEW': '概览',
+    'UI-BNAV-ATTRIBUTES': '属性',
+    'UI-BNAV-SKILLS': '技能',
+    'UI-BNAV-INVENTORY': '行囊',
+    'UI-BNAV-MORE': '更多',
+  };
+  for (const [id, text] of Object.entries(newCopy)) {
+    assert.match(shellSource, new RegExp('^- `' + id + '`：' + text + '$', 'm'), 'src/copy/shell.md 应包含新增底栏文案：' + id);
+  }
+
+  const bottomNavStart = template.indexOf('<nav class="mobile-bottom-nav" id="mobileBottomNav"');
+  const bottomNavEnd = template.indexOf('</nav>', bottomNavStart);
+  assert.ok(bottomNavStart > 0 && bottomNavEnd > bottomNavStart, 'src/template.html 应包含手机底部快捷导航 #mobileBottomNav');
+  const bottomNav = template.slice(bottomNavStart, bottomNavEnd);
+  assert.ok(bottomNav.includes('aria-label="快捷导航"'), '底栏应带快捷导航无障碍标签');
+  assert.equal((bottomNav.match(/class="mobile-bnav-item"/g) || []).length, 5, '底栏应包含 4 个路由链接与 1 个更多按钮');
+  for (const route of ['overview', 'attributes', 'skills', 'inventory']) {
+    assert.ok(bottomNav.includes('href="#' + route + '" class="mobile-bnav-item" data-route-link="' + route + '"'), '底栏缺少快捷路由链接：' + route);
+    assert.ok(bottomNav.includes('data-copy="UI-BNAV-' + route.toUpperCase() + '"'), '底栏链接缺少短文案绑定：' + route);
+  }
+  assert.ok(bottomNav.includes('id="mobileBottomMore"'), '底栏应包含更多按钮 #mobileBottomMore');
+  assert.ok(bottomNav.includes('data-action="open-mobile-nav"'), '更多按钮应使用 open-mobile-nav 动作');
+  assert.ok(bottomNav.includes('aria-label="展开全部导航"'), '更多按钮应带展开全部导航标签');
+  assert.ok(bottomNav.includes('data-copy="UI-BNAV-MORE"'), '更多按钮应绑定短文案 UI-BNAV-MORE');
+
+  for (const marker of [
+    'open-mobile-nav', 'item-more-menu', 'item-desktop-action',
+    'stat-quick-steps', 'data-overview-vital-step',
+    '<details class="glance-skill-card', 'data-kind="extraHp"', 'data-kind="extraSp"',
+    'data-key="armor"', 'data-key="hit"',
+  ]) {
+    assert.ok(appSource.includes(marker), 'src/app.js 缺少第二批优化标记：' + marker);
+  }
+
+  for (const marker of ['.mobile-bottom-nav', '.item-more-menu', '.stat-quick-steps', '.glance-skill-card']) {
+    assert.ok(styles.includes(marker), 'src/styles.css 缺少第二批优化样式：' + marker);
+  }
+
+  const usages = [...appSource.matchAll(/localStorage\.(?:getItem|setItem)\(([^)]*)\)/g)].map(match => match[0]);
+  assert.equal(usages.length, 2, '第二批 UI/UX 优化不得改变 localStorage 调用数量');
+  for (const usage of usages) assert.match(usage, /SERVER_ACTIVE_KEY/, 'localStorage 仍只用于记住上次选中的角色 ID');
+});

@@ -2764,6 +2764,8 @@
       link.classList.toggle('active', isActive);
       if (isActive) link.setAttribute('aria-current', 'page'); else link.removeAttribute('aria-current');
     });
+    const mobileMore = $('#mobileBottomMore');
+    if (mobileMore) mobileMore.classList.toggle('active', !['overview', 'attributes', 'skills', 'inventory'].includes(activeRoute));
     updateCloudChrome();
   }
 
@@ -2922,6 +2924,17 @@
         el.classList.toggle('negative', liveRes ? num(liveRes.balance) < 0 : false);
       }
     });
+    $$('[data-overview-vital-step]').forEach(step => {
+      const [kind, rawDelta] = (step.dataset.overviewVitalStep || '').split(':');
+      const vital = derived[kind];
+      const delta = Number(rawDelta);
+      if (!vital || !Number.isFinite(delta) || (kind === 'qi' && !vital.enabled)) {
+        step.disabled = true;
+        return;
+      }
+      const ceiling = vital.total ?? vital.max ?? 0;
+      step.disabled = delta < 0 ? vital.current <= 0 : vital.current >= ceiling;
+    });
     const maxAttr = Math.max(1, ...ATTR_DEFS.map(def => derived.attrs[def.key].total));
     $$('[data-live-width]').forEach(el => {
       const attrKey = el.dataset.liveWidth;
@@ -3025,19 +3038,66 @@
 
     let glanceBody;
     if (skillCount) {
-      const ordered = unifiedSkills.slice().sort((a, b) => Number(b.active) - Number(a.active) || Number(b.favorite) - Number(a.favorite) || a.order - b.order).slice(0, 3).map(row => ({ s: { ...row.skill, id: row.id }, row }));
+      const ordered = unifiedSkills.slice().sort((a, b) => Number(b.active) - Number(a.active) || Number(b.favorite) - Number(a.favorite) || a.order - b.order).slice(0, 5).map(row => ({ s: { ...row.skill, id: row.id }, row }));
       glanceBody = `<form class="glance-search" id="glanceSearchForm" role="search">
           ${icon('search')}
           <input id="glanceSkillSearch" type="search" autocomplete="off" placeholder="${esc(uiCopy('OV-02'))}" aria-label="到技能列表中搜索">
           <button type="submit" aria-label="搜索技能">${icon('arrow')}</button>
         </form>
-        <div class="glance-list">${ordered.map(({ s }) => {
+        <div class="glance-list">${ordered.map(({ s, row }) => {
           const def = getSkillProfession(s.professionCode);
-          const preview = (skillPreviewText(s) || s.notes || s.tags || '尚未填写效果').replace(/\s+/g, ' ').slice(0, 46);
-          return `<button type="button" class="glance-skill" data-action="open-skill" data-id="${esc(s.id)}">
-          ${s.favorite ? `<span class="mini-star">${icon('star')}</span>` : ''}
-          <span class="glance-skill-copy"><strong>${esc(s.name.trim() || '未命名技能')}${def ? `<em class="glance-skill-type">${esc(def.skillType)}</em>` : ''}</strong><small>${esc(preview)}</small></span>
-        </button>`;
+          const tags = Array.isArray(row.tags) ? row.tags : skillTags(s);
+          const notes = String(s.notes || '').trim();
+          let readonlyEntry;
+          let previewText;
+          let badge = '';
+          if (row.kind === 'grant' && row.entry && row.view) {
+            const fields = readonlySkillFieldPairs(row.view.fields, null);
+            const effects = grantEffectsForEntry(row.entry, c).map(effect => ({
+              label: MARKER_ENHANCEMENT_LABELS[effect.kind] || '给魔法的效果',
+              ownerName: String(effect.ownerName || '').trim(),
+              effect: String(effect.effect || '').trim(),
+            }));
+            badge = readonlyGrantedOwnerLabel(row.entry);
+            previewText = readonlyGrantPreview(fields, notes);
+            readonlyEntry = {
+              grant: true,
+              name: String(s.name || '').trim() || '未命名法术',
+              professionLabel: '',
+              sourceLabel: badge,
+              status: readonlyGrantedStatus(row.entry),
+              tags,
+              fields,
+              notes,
+              effects,
+            };
+          } else {
+            const fields = readonlySkillFieldPairs(s.fields, def);
+            const firstField = fields.find(pair => pair.key !== '特征');
+            badge = def ? def.skillType : '';
+            previewText = skillPreviewText(s) || notes || (firstField && firstField.value) || '';
+            readonlyEntry = {
+              grant: false,
+              name: String(s.name || '').trim() || '未命名技能',
+              professionLabel: def ? [def.name, def.skillType].filter(Boolean).join(' · ') : '',
+              sourceLabel: '',
+              status: s.equipped === false ? '未装配' : '',
+              tags,
+              fields,
+              notes,
+              effects: [],
+            };
+          }
+          const preview = (previewText || '尚未填写效果').replace(/\s+/g, ' ');
+          const name = String(s.name || '').trim() || (row.kind === 'grant' ? '未命名法术' : '未命名技能');
+          return `<details class="glance-skill-card">
+            <summary class="glance-skill-summary">
+              ${s.favorite ? `<span class="mini-star">${icon('star')}</span>` : ''}
+              <span class="glance-skill-copy"><strong><span>${esc(name)}</span>${badge ? `<em class="glance-skill-type${row.kind === 'grant' ? ' is-source' : ''}">${esc(badge)}</em>` : ''}</strong><small>${esc(preview)}</small></span>
+              <span class="glance-skill-fold" aria-hidden="true">${icon('chevron')}</span>
+            </summary>
+            <div class="glance-skill-body">${readonlySkillBodyHtml(readonlyEntry)}<button type="button" class="btn-link glance-skill-edit" data-action="open-skill" data-id="${esc(s.id)}">在技能页编辑 →</button></div>
+          </details>`;
         }).join('')}</div>
         <div class="glance-more"><span>共 ${skillCount} 项技能 · ${favoriteCount} 项收藏</span><button type="button" class="btn-link" data-action="go-skills">进入技能列表 →</button></div>`;
     } else {
@@ -3083,12 +3143,49 @@
       </div>
 
       <div class="stat-grid ${d.intelligence.enabled ? 'has-intelligence' : ''} ${d.qi && d.qi.enabled ? 'has-qi' : ''}">
-        <div class="stat-card hp"><span class="stat-icon">${icon('heart')}</span><div class="stat-copy"><span class="stat-label">生命值</span><span class="stat-number"><span data-live="hp.current">${fmt(d.hp.current)}</span><span class="vital-slash">/</span><span data-live="hp.total">${fmt(d.hp.total)}</span></span><span class="stat-foot">当前 / 上限 · 基础 <span data-live="hp.base">${fmt(d.hp.base)}</span> · 额外 <span data-live="hp.extra">${fmt(d.hp.extra)}</span>${d.hp.cost > 0 ? ` · 代价 −<span data-live="hp.costAbs">${fmt(d.hp.cost)}</span>` : ''}</span></div></div>
-        <div class="stat-card sp"><span class="stat-icon">${icon('spark')}</span><div class="stat-copy"><span class="stat-label">精神力</span><span class="stat-number"><span data-live="sp.current">${fmt(d.sp.current)}</span><span class="vital-slash">/</span><span data-live="sp.total">${fmt(d.sp.total)}</span></span><span class="stat-foot">当前 / 上限 · 基础 <span data-live="sp.base">${fmt(d.sp.base)}</span> · 额外 <span data-live="sp.extra">${fmt(d.sp.extra)}</span>${d.sp.cost > 0 ? ` · 代价 −<span data-live="sp.costAbs">${fmt(d.sp.cost)}</span>` : ''}</span></div></div>
+        <div class="stat-card hp is-interactive">
+          <button type="button" class="stat-card-main" data-action="open-stat" data-kind="extraHp" aria-haspopup="dialog" aria-label="生命值：当前 ${fmt(d.hp.current)} / 上限 ${fmt(d.hp.total)}，点击调整" title="点击调整生命值与上限来源">
+            <span class="stat-icon">${icon('heart')}</span>
+            <div class="stat-copy"><span class="stat-label">生命值</span><span class="stat-number"><span data-live="hp.current">${fmt(d.hp.current)}</span><span class="vital-slash">/</span><span data-live="hp.total">${fmt(d.hp.total)}</span></span><span class="stat-foot">当前 / 上限 · 基础 <span data-live="hp.base">${fmt(d.hp.base)}</span> · 额外 <span data-live="hp.extra">${fmt(d.hp.extra)}</span>${d.hp.cost > 0 ? ` · 代价 −<span data-live="hp.costAbs">${fmt(d.hp.cost)}</span>` : ''}</span></div>
+          </button>
+          <div class="stat-quick-steps" aria-label="生命值快捷调整">
+            <button type="button" class="stat-quick-step" data-action="adjust-vital-current" data-kind="hp" data-delta="-1" data-overview-vital-step="hp:-1" aria-label="生命值减少 1 点" title="生命值 −1" ${d.hp.current <= 0 ? 'disabled' : ''}>−</button>
+            <button type="button" class="stat-quick-step" data-action="adjust-vital-current" data-kind="hp" data-delta="1" data-overview-vital-step="hp:1" aria-label="生命值恢复 1 点" title="生命值 +1" ${d.hp.current >= d.hp.total ? 'disabled' : ''}>＋</button>
+          </div>
+        </div>
+        <div class="stat-card sp is-interactive">
+          <button type="button" class="stat-card-main" data-action="open-stat" data-kind="extraSp" aria-haspopup="dialog" aria-label="精神力：当前 ${fmt(d.sp.current)} / 上限 ${fmt(d.sp.total)}，点击调整" title="点击调整精神力与上限来源">
+            <span class="stat-icon">${icon('spark')}</span>
+            <div class="stat-copy"><span class="stat-label">精神力</span><span class="stat-number"><span data-live="sp.current">${fmt(d.sp.current)}</span><span class="vital-slash">/</span><span data-live="sp.total">${fmt(d.sp.total)}</span></span><span class="stat-foot">当前 / 上限 · 基础 <span data-live="sp.base">${fmt(d.sp.base)}</span> · 额外 <span data-live="sp.extra">${fmt(d.sp.extra)}</span>${d.sp.cost > 0 ? ` · 代价 −<span data-live="sp.costAbs">${fmt(d.sp.cost)}</span>` : ''}</span></div>
+          </button>
+          <div class="stat-quick-steps" aria-label="精神力快捷调整">
+            <button type="button" class="stat-quick-step" data-action="adjust-vital-current" data-kind="sp" data-delta="-1" data-overview-vital-step="sp:-1" aria-label="精神力减少 1 点" title="精神力 −1" ${d.sp.current <= 0 ? 'disabled' : ''}>−</button>
+            <button type="button" class="stat-quick-step" data-action="adjust-vital-current" data-kind="sp" data-delta="1" data-overview-vital-step="sp:1" aria-label="精神力恢复 1 点" title="精神力 +1" ${d.sp.current >= d.sp.total ? 'disabled' : ''}>＋</button>
+          </div>
+        </div>
         ${d.intelligence.enabled ? `<button type="button" class="stat-card intelligence" data-action="open-stat" data-kind="currentIntelligence" title="${esc(uiCopy('OV-08'))}" aria-label="智力：当前 ${fmt(d.intelligence.current)} / 上限 ${fmt(d.intelligence.max)}，点击调整"><span class="stat-icon">${icon('skills')}</span><div class="stat-copy"><span class="stat-label">智力 · 文明施法</span><span class="stat-number"><span data-live="intelligence.current">${fmt(d.intelligence.current)}</span><span class="vital-slash">/</span><span data-live="intelligence.max">${fmt(d.intelligence.max)}</span></span><span class="stat-foot">${esc(uiCopy('OV-09', 0, { 已消耗点数: fmt(d.intelligence.spent) }))}</span></div></button>` : ''}
-        ${d.qi && d.qi.enabled ? `<button type="button" class="stat-card qi" data-action="open-stat" data-kind="extraQi" title="${esc(uiCopy('QI-01'))}" aria-label="气 · 实劲：当前 ${fmt(d.qi.current)} / 上限 ${fmt(d.qi.max)}，点击调整"><span class="stat-icon">${icon('spark')}</span><div class="stat-copy"><span class="stat-label">${esc(uiLabel('UI-ATTR-QI-LABEL', '气 · 实劲'))}</span><span class="stat-number"><span data-live="qi.current">${fmt(d.qi.current)}</span><span class="vital-slash">/</span><span data-live="qi.max">${fmt(d.qi.max)}</span></span><span class="stat-foot">当前 / 上限 · 基础 <span data-live="qi.base">${fmt(d.qi.base)}</span> · 额外 <span data-live="qi.extra">${fmt(d.qi.extra)}</span> · 已消耗 <span data-live="qi.spent">${fmt(d.qi.spent)}</span></span></div></button>` : ''}
-        <div class="stat-card armor"><span class="stat-icon">${icon('shield')}</span><div class="stat-copy"><span class="stat-label">护甲</span><span class="stat-number"><span data-live="special.armor">${fmt(d.specials.armor)}</span></span><span class="stat-foot">${esc(uiCopy('OV-10'))}</span></div></div>
-        <div class="stat-card hit"><span class="stat-icon">${icon('target')}</span><div class="stat-copy"><span class="stat-label">命中</span><span class="stat-number"><span data-live="special.hit">${fmt(d.specials.hit)}</span></span><span class="stat-foot">${esc(uiCopy('OV-11'))}</span></div></div>
+        ${d.qi && d.qi.enabled ? `<div class="stat-card qi is-interactive">
+          <button type="button" class="stat-card-main" data-action="open-stat" data-kind="extraQi" aria-haspopup="dialog" title="${esc(uiCopy('QI-01'))}" aria-label="气 · 实劲：当前 ${fmt(d.qi.current)} / 上限 ${fmt(d.qi.max)}，点击调整">
+            <span class="stat-icon">${icon('spark')}</span>
+            <div class="stat-copy"><span class="stat-label">${esc(uiLabel('UI-ATTR-QI-LABEL', '气 · 实劲'))}</span><span class="stat-number"><span data-live="qi.current">${fmt(d.qi.current)}</span><span class="vital-slash">/</span><span data-live="qi.max">${fmt(d.qi.max)}</span></span><span class="stat-foot">当前 / 上限 · 基础 <span data-live="qi.base">${fmt(d.qi.base)}</span> · 额外 <span data-live="qi.extra">${fmt(d.qi.extra)}</span> · 已消耗 <span data-live="qi.spent">${fmt(d.qi.spent)}</span></span></div>
+          </button>
+          <div class="stat-quick-steps" aria-label="气快捷调整">
+            <button type="button" class="stat-quick-step" data-action="adjust-vital-current" data-kind="qi" data-delta="-1" data-overview-vital-step="qi:-1" aria-label="气减少 1 点" title="气 −1" ${d.qi.current <= 0 ? 'disabled' : ''}>−</button>
+            <button type="button" class="stat-quick-step" data-action="adjust-vital-current" data-kind="qi" data-delta="1" data-overview-vital-step="qi:1" aria-label="气恢复 1 点" title="气 +1" ${d.qi.current >= d.qi.max ? 'disabled' : ''}>＋</button>
+          </div>
+        </div>` : ''}
+        <div class="stat-card armor is-interactive">
+          <button type="button" class="stat-card-main" data-action="open-stat" data-kind="special" data-key="armor" aria-haspopup="dialog" aria-label="护甲：${fmt(d.specials.armor)}，点击调整来源" title="点击调整护甲来源">
+            <span class="stat-icon">${icon('shield')}</span>
+            <div class="stat-copy"><span class="stat-label">护甲</span><span class="stat-number"><span data-live="special.armor">${fmt(d.specials.armor)}</span></span><span class="stat-foot">${esc(uiCopy('OV-10'))}</span></div>
+          </button>
+        </div>
+        <div class="stat-card hit is-interactive">
+          <button type="button" class="stat-card-main" data-action="open-stat" data-kind="special" data-key="hit" aria-haspopup="dialog" aria-label="命中：${fmt(d.specials.hit)}，点击调整来源" title="点击调整命中来源">
+            <span class="stat-icon">${icon('target')}</span>
+            <div class="stat-copy"><span class="stat-label">命中</span><span class="stat-number"><span data-live="special.hit">${fmt(d.specials.hit)}</span></span><span class="stat-foot">${esc(uiCopy('OV-11'))}</span></div>
+          </button>
+        </div>
       </div>
 
       <div class="dashboard-grid">
@@ -6680,10 +6777,18 @@
             <span class="item-qty-stepper-value">${fmt(item.quantity)}${item.unit ? ' ' + esc(item.unit) : ''}</span>
             <button type="button" data-action="adjust-item-qty" data-kind="${kind}" data-id="${esc(item.id)}" data-delta="1" aria-label="增加${esc(name)}数量" title="增加数量">＋</button>
           </span>` : ''}
-          <button type="button" class="btn btn-ghost btn-sm" data-action="move-inventory-item" data-kind="${kind}" data-id="${esc(item.id)}">${isWarehouse ? uiLabel('UI-INV-MOVE-BACKPACK', '移至背包') : uiLabel('UI-INV-MOVE-WAREHOUSE', '移至仓库')}</button>
-          <button type="button" class="btn btn-ghost btn-sm" data-action="workshop-send-item" data-kind="${kind}" data-id="${esc(item.id)}">${icon('upload')}${esc(uiLabel('UI-WS-SEND-ITEM', '发到工坊'))}</button>
+          <button type="button" class="btn btn-ghost btn-sm item-desktop-action" data-action="move-inventory-item" data-kind="${kind}" data-id="${esc(item.id)}">${isWarehouse ? uiLabel('UI-INV-MOVE-BACKPACK', '移至背包') : uiLabel('UI-INV-MOVE-WAREHOUSE', '移至仓库')}</button>
+          <button type="button" class="btn btn-ghost btn-sm item-desktop-action" data-action="workshop-send-item" data-kind="${kind}" data-id="${esc(item.id)}">${icon('upload')}${esc(uiLabel('UI-WS-SEND-ITEM', '发到工坊'))}</button>
           <button type="button" class="btn btn-soft btn-sm" data-action="edit-inventory-item" data-kind="${kind}" data-id="${esc(item.id)}">${icon('edit')}编辑</button>
-          <button type="button" class="btn btn-ghost btn-sm item-danger-btn" data-action="remove-inventory-item" data-kind="${kind}" data-id="${esc(item.id)}">${icon('trash')}${esc(uiLabel('UI-BTN-DELETE', '删除'))}</button>
+          <button type="button" class="btn btn-ghost btn-sm item-danger-btn item-desktop-action" data-action="remove-inventory-item" data-kind="${kind}" data-id="${esc(item.id)}">${icon('trash')}${esc(uiLabel('UI-BTN-DELETE', '删除'))}</button>
+          <details class="item-more-menu">
+            <summary class="icon-btn item-more-trigger" aria-label="更多物品操作" title="更多操作">${icon('more')}</summary>
+            <div class="item-more-popover" role="menu">
+              <button type="button" class="item-more-item" role="menuitem" data-action="move-inventory-item" data-kind="${kind}" data-id="${esc(item.id)}">${isWarehouse ? uiLabel('UI-INV-MOVE-BACKPACK', '移至背包') : uiLabel('UI-INV-MOVE-WAREHOUSE', '移至仓库')}</button>
+              <button type="button" class="item-more-item" role="menuitem" data-action="workshop-send-item" data-kind="${kind}" data-id="${esc(item.id)}">${icon('upload')}${esc(uiLabel('UI-WS-SEND-ITEM', '发到工坊'))}</button>
+              <button type="button" class="item-more-item danger" role="menuitem" data-action="remove-inventory-item" data-kind="${kind}" data-id="${esc(item.id)}">${icon('trash')}${esc(uiLabel('UI-BTN-DELETE', '删除'))}</button>
+            </div>
+          </details>
         </div>
       </div>
       ${fieldChips.length ? `<div class="item-field-chips">${fieldChips.join('')}</div>` : ''}
@@ -8322,6 +8427,11 @@
       if (action === 'top-menu-import') $('#importBtn')?.click();
       else if (action === 'top-menu-export') $('#exportBtn')?.click();
       else $('#printBtn')?.click();
+      return;
+    }
+    if (action === 'open-mobile-nav') {
+      if ($('#sidebar')?.classList.contains('open')) closeNav();
+      else openNav();
       return;
     }
 
@@ -13447,6 +13557,11 @@
     document.addEventListener('click', event => {
       const target = event.target instanceof Element ? event.target : null;
       if (!target) return;
+      const openItemMenu = target.closest('.item-more-menu');
+      const itemMenuAction = target.closest('.item-more-popover [data-action]');
+      $$('.item-more-menu[open]').forEach(menu => {
+        if (menu !== openItemMenu || itemMenuAction) menu.open = false;
+      });
       const topMoreMenu = $('#topMoreMenu');
       if (topMoreMenu && topMoreMenu.open && !target.closest('#topMoreMenu')) topMoreMenu.open = false;
       if (!target.closest('.ui-help')) $$('.ui-help[open]').forEach(details => { details.open = false; });
@@ -13540,6 +13655,11 @@
       if (event.key === 'Escape') {
         const topMoreMenu = $('#topMoreMenu');
         if (topMoreMenu && topMoreMenu.open) { topMoreMenu.open = false; return; }
+        const openItemMenu = $('.item-more-menu[open]');
+        if (openItemMenu) {
+          $$('.item-more-menu[open]').forEach(menu => { menu.open = false; });
+          return;
+        }
         if (ui.imageDialog) {
           const confirmDialog = $('#confirmDialog');
           if (!confirmDialog || !confirmDialog.open) { closeImageDialog(); return; }

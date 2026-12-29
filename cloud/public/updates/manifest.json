@@ -1,19 +1,19 @@
 {
   "schemaVersion": 1,
   "hotfix": {
-    "version": "0.4.1+4",
+    "version": "0.4.1+5",
     "coreVersion": "0.4.1",
     "minCoreVersion": "0.4.1",
-    "sha256": "695b6b6192287048cdda2f9c321288fcc673b4d2d7d7754d8320cf4a0c8ec8f8",
-    "sizeBytes": 1792107,
+    "sha256": "a8b7d31346fb86750a91e5de86b8b7ebdf67bdb38dc929537fd604f08df23c49",
+    "sizeBytes": 1810636,
     "url": "https://not-don-quixote.kdns.fr/updates/index.html",
-    "notes": "第一批 UI/UX 优化：侧边栏三组导航重排、手机端顶栏瘦身与全端保存状态可见、弹窗统一清态与安全区适配、局部重绘保持展开态与滚动位置",
-    "publishedAt": "2026-12-29T08:08:28.290Z"
+    "notes": "第二批 UI/UX 优化：新增手机端底部快捷导航栏、行囊卡片移动端防误触收纳与触控/字号下限提升、概览页生命/精神/气/护甲/命中直点快调与常用技能原地展开原文",
+    "publishedAt": "2026-12-29T08:21:02.054Z"
   },
   "installer": {
     "version": "0.4.1",
     "notes": "内置前端热更新与大版本更新提醒底座，修复魔法原文特征解析",
     "releaseUrl": "https://github.com/wenhua200/shixi-codex/releases/latest",
-    "publishedAt": "2026-12-29T08:08:28.290Z"
+    "publishedAt": "2026-12-29T08:21:02.054Z"
   }
 }
