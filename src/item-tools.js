@@ -441,6 +441,8 @@
     if (officialItemId) item.officialItemId = officialItemId;
     var sourceNote = text(source.sourceNote);
     if (sourceNote) item.sourceNote = sourceNote;
+    var linkageTargets = text(source.linkageTargets).slice(0, 300).trim();
+    if (linkageTargets) item.linkageTargets = linkageTargets;
     return item;
   }
 
@@ -1514,7 +1516,7 @@
 
   function normalizeAccessory(raw, idFactory) {
     var source = raw && typeof raw === 'object' && !Array.isArray(raw) ? raw : {};
-    return {
+    var accessory = {
       id: isSafeId(source.id) ? source.id : callIdFactory(idFactory, 'accessory'),
       name: text(source.name),
       quality: text(source.quality),
@@ -1523,6 +1525,9 @@
       equipped: Boolean(source.equipped),
       notes: text(source.notes),
     };
+    var linkageTargets = text(source.linkageTargets).slice(0, 300).trim();
+    if (linkageTargets) accessory.linkageTargets = linkageTargets;
+    return accessory;
   }
 
   function normalizeClassGear(raw, idFactory) {
@@ -1549,16 +1554,15 @@
         if (Number.isFinite(fragmentNumber)) currentFragments = Math.max(0, fragmentNumber);
       }
     }
-    return {
-      terminal: {
+    var terminal = {
         name: text(terminalSource.name),
         quality: text(terminalSource.quality),
         summary: text(terminalSource.summary),
         features: joinedText(terminalSource.features),
         notes: text(terminalSource.notes),
         accessories: accessories,
-      },
-      soulVessel: {
+      };
+    var soulVessel = {
         name: text(soulSource.name),
         quality: text(soulSource.quality),
         prototype: text(soulSource.prototype),
@@ -1568,14 +1572,14 @@
         ruleAbility: text(soulSource.ruleAbility),
         notes: text(soulSource.notes),
         fields: normalizeItemFields(soulSource.fields),
-      },
-      spiritCylinder: {
+      };
+    var spiritCylinder = {
         name: text(cylinderSource.name),
         quality: text(cylinderSource.quality),
         currentFragments: currentFragments,
         notes: text(cylinderSource.notes),
-      },
-      powerArmor: {
+      };
+    var powerArmor = {
         name: text(armorSource.name),
         quality: text(armorSource.quality),
         prototype: text(armorSource.prototype),
@@ -1584,7 +1588,21 @@
         appearance: text(armorSource.appearance),
         notes: text(armorSource.notes),
         fields: normalizeItemFields(armorSource.fields),
-      },
+      };
+    [
+      [terminal, terminalSource],
+      [soulVessel, soulSource],
+      [spiritCylinder, cylinderSource],
+      [powerArmor, armorSource],
+    ].forEach(function (pair) {
+      var linkageTargets = text(pair[1] && pair[1].linkageTargets).slice(0, 300).trim();
+      if (linkageTargets) pair[0].linkageTargets = linkageTargets;
+    });
+    return {
+      terminal: terminal,
+      soulVessel: soulVessel,
+      spiritCylinder: spiritCylinder,
+      powerArmor: powerArmor,
     };
   }
 

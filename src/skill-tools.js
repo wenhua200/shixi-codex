@@ -6,7 +6,8 @@
  *     formulas and recognise "raise my own attribute" effects;
  *   - merge automatic rows with the player's saved edits and collect the bonuses
  *     that feed character derivation.
- * No network, no eval and no dice: every formula is evaluated by formula-tools.js.
+ * No network and no eval: arithmetic is evaluated by formula-tools.js; dice
+ * formulas are parsed and evaluated by dice-formula-tools.js.
  */
 (function (root, factory) {
   'use strict';
@@ -20,6 +21,14 @@
     if (root && root.SHIXI_FORMULA) return root.SHIXI_FORMULA;
     if (typeof require === 'function') {
       try { return require('./formula-tools.js'); } catch (error) { return null; }
+    }
+    return null;
+  }
+
+  function diceTools() {
+    if (root && root.SHIXI_DICE_TOOLS) return root.SHIXI_DICE_TOOLS;
+    if (typeof require === 'function') {
+      try { return require('./dice-formula-tools.js'); } catch (error) { return null; }
     }
     return null;
   }
@@ -898,13 +907,31 @@
   function detectCalcs(field, table) {
     var rows = [];
     var text = normalizeForScan(field.text);
+    var DICE = diceTools();
+    var diceRows = [];
+    if (DICE && typeof DICE.scanDiceExpressionsInText === 'function') {
+      try {
+        diceRows = DICE.scanDiceExpressionsInText(text, table).map(function (item) {
+          return {
+            key: field.fieldKey + '|calc|' + item.snippet.replace(/\s+/g, ''),
+            fieldKey: field.fieldKey, fieldLabel: field.label, snippet: item.snippet,
+            formula: item.formula, start: item.start, end: item.end, priority: -1,
+            isDice: true, contextLabel: item.contextLabel || '',
+          };
+        });
+      } catch (error) {
+        diceRows = [];
+      }
+    }
+    diceRows.forEach(function (row) { rows.push(row); });
+    var claimed = diceRows.map(function (row) { return { start: row.start, end: row.end }; });
     splitWithSpans(text, CLAUSE_RE).forEach(function (clause) {
       var found = detectRateCalcs(clause.text, table)
         .concat(detectPhraseCalcs(clause.text, table))
         .concat(detectOperatorRuns(clause.text, table));
       if (!found.length) return;
       found.sort(function (a, b) { return a.priority - b.priority || a.start - b.start; });
-      var kept = [];
+      var kept = claimed.slice();
       found.forEach(function (item) {
         var start = clause.start + item.start;
         var end = clause.start + item.end;
@@ -912,10 +939,12 @@
         kept.push({ start: start, end: end });
         rows.push({
           key: field.fieldKey + '|calc|' + item.snippet.replace(/\s+/g, ''),
-          fieldKey: field.fieldKey, fieldLabel: field.label, snippet: item.snippet, formula: item.formula, start: start, end: end,
+          fieldKey: field.fieldKey, fieldLabel: field.label, snippet: item.snippet, formula: item.formula,
+          start: start, end: end, isDice: false, contextLabel: item.contextLabel || '',
         });
       });
     });
+    rows.sort(function (a, b) { return a.start - b.start || b.end - a.end; });
     return rows;
   }
 
@@ -947,25 +976,13 @@
     var bonuses = [];
     var seenCalc = Object.create(null);
     var seenBonus = Object.create(null);
+    var referenceHits = [];
     profession.fields.forEach(function (field) {
       var value = String((skill.fields && skill.fields[field.key]) || '');
       if (!value.trim()) return;
       var info = { fieldKey: field.key, label: field.label || field.key, role: field.role, text: normalizeForScan(value) };
       findReferences(info.text, table).forEach(function (hit) {
-        var id = hit.entry.key || ('name:' + hit.entry.pattern);
-        var mention = mentionMap.get(id);
-        if (!mention) {
-          mention = { key: hit.entry.key, label: hit.entry.formulaName, variants: [], fields: [], snippets: [] };
-          mentionMap.set(id, mention);
-        }
-        if (mention.variants.indexOf(hit.entry.pattern) < 0) mention.variants.push(hit.entry.pattern);
-        if (mention.fields.indexOf(info.fieldKey) < 0) mention.fields.push(info.fieldKey);
-        if (mention.snippets.length < 3) {
-          var snippet = clauseAt(info.text, hit.index);
-          if (snippet && !mention.snippets.some(function (item) { return item.text === snippet; })) {
-            mention.snippets.push({ fieldKey: info.fieldKey, fieldLabel: info.label, text: snippet });
-          }
-        }
+        referenceHits.push({ hit: hit, info: info });
       });
       var bonusRows = detectBonuses(info, table);
       bonusRows.forEach(function (row) {
@@ -979,6 +996,51 @@
         seenCalc[row.key] = true;
         calcs.push(row);
       });
+    });
+    // Attributes actually used by a calculation or bonus are never treated as prose noise.
+    var usedReferenceKeys = Object.create(null);
+    function markFormulaReferences(formula) {
+      findReferences(normalizeForScan(String(formula || '')), table).forEach(function (hit) {
+        if (hit.entry && hit.entry.key) usedReferenceKeys[hit.entry.key] = true;
+      });
+    }
+    calcs.forEach(function (row) { markFormulaReferences(row.formula); });
+    bonuses.forEach(function (row) { markFormulaReferences(row.formula); });
+    function isNoiseReference(hit, text) {
+      var key = hit.entry.key;
+      var from = Math.max(0, hit.index - 16);
+      var to = Math.min(text.length, hit.index + hit.length + 16);
+      var context = text.slice(from, to);
+      if (key === 'special.hit') {
+        return /未命中|击中|命中目标|命中时|命中后|命中敌|被命中|再次命中|自动命中/.test(context);
+      }
+      if (key === 'special.armor' || key === 'special.resistance') {
+        return /绕过.*护甲|无视.*护甲|穿透.*护甲|忽略.*护甲|敌方护甲|目标护甲|体外表护甲|外置护盾|削减.*护甲|降低目标.*护甲/.test(context);
+      }
+      if (key === 'level') {
+        return /(?:击退|技能|法术|危险|威胁|难度|装备|物品|权限|警戒|警报|危害|品质|熟练|星|等)等级|等级(?:提升|下降|上限)/.test(context) && !/(?:角色|人物|自身|职业|当前)等级/.test(context);
+      }
+      return false;
+    }
+    referenceHits.forEach(function (item) {
+      var hit = item.hit;
+      var info = item.info;
+      var key = hit.entry.key;
+      if (!usedReferenceKeys[key] && isNoiseReference(hit, info.text)) return;
+      var id = key || ('name:' + hit.entry.pattern);
+      var mention = mentionMap.get(id);
+      if (!mention) {
+        mention = { key: key, label: hit.entry.formulaName, variants: [], fields: [], snippets: [] };
+        mentionMap.set(id, mention);
+      }
+      if (mention.variants.indexOf(hit.entry.pattern) < 0) mention.variants.push(hit.entry.pattern);
+      if (mention.fields.indexOf(info.fieldKey) < 0) mention.fields.push(info.fieldKey);
+      if (mention.snippets.length < 3) {
+        var snippet = clauseAt(info.text, hit.index);
+        if (snippet && !mention.snippets.some(function (entry) { return entry.text === snippet; })) {
+          mention.snippets.push({ fieldKey: info.fieldKey, fieldLabel: info.label, text: snippet });
+        }
+      }
     });
     var result = { mentions: Array.from(mentionMap.values()), calcs: calcs, bonuses: bonuses };
     if (scanCache.size >= SCAN_CACHE_LIMIT) scanCache.clear();
@@ -1004,6 +1066,12 @@
     var source = String(text == null ? '' : text).trim();
     if (!source) return { valid: false, error: '请输入算式或数值' };
     if (!FT || !catalog) return { valid: false, error: '读不到可引用的数值' };
+    var DICE = diceTools();
+    if (DICE && typeof DICE.hasDiceSyntax === 'function' && DICE.hasDiceSyntax(source)) {
+      var dice = DICE.parseDiceExpression(source, catalog, FT);
+      if (!dice || !dice.ok) return { valid: false, error: (dice && dice.error) || '骰式无法解析' };
+      return { valid: true, error: '' };
+    }
     var parsed = FT.parseExpression(source, catalog);
     if (!parsed.ok) return { valid: false, error: parsed.error };
     for (var i = 0; i < parsed.refs.length; i += 1) {
@@ -1021,6 +1089,7 @@
   function resolveSkillEffects(skill, schema, options) {
     options = options || {};
     var FT = formulaTools();
+    var DICE = diceTools();
     var catalog = options.catalog || null;
     var scanned = scanSkillEffects(skill, schema, { extraNames: options.extraNames || (options.character ? extraNamesFor(options.character) : []) });
     var overrides = skill && skill.effectOverrides && typeof skill.effectOverrides === 'object' && !Array.isArray(skill.effectOverrides) ? skill.effectOverrides : {};
@@ -1049,11 +1118,19 @@
       var formula = ov && typeof ov.formula === 'string' && ov.formula.trim() ? ov.formula.trim() : row.formula;
       var deleted = Boolean(ov && ov.deleted === true);
       if (!deleted && !checkFormula(formula, catalog, FT).valid) return;
+      var isDice = Boolean(DICE && DICE.hasDiceSyntax(formula));
+      // Constant-only dice that were already present in older official texts stay
+      // out of the automatic calc list; explicit edits and manual dice still work.
+      if (!deleted && !ov && row.isDice && isDice && DICE && typeof DICE.parseDiceExpression === 'function') {
+        var parsedDice = DICE.parseDiceExpression(formula, catalog, FT);
+        if (parsedDice && parsedDice.ok && (!parsedDice.refs || !parsedDice.refs.length)) return;
+      }
       used[row.key] = true;
       var snippet = ov && typeof ov.snippet === 'string' && ov.snippet.trim() ? ov.snippet.trim() : row.snippet;
       calcs.push({
         key: row.key, kind: 'calc', origin: ov ? 'edited' : 'auto', fieldKey: row.fieldKey, fieldLabel: row.fieldLabel,
         snippet: snippet, autoSnippet: row.snippet, formula: formula, autoFormula: row.formula, deleted: deleted, enabled: !deleted, valid: true, error: '',
+        isDice: isDice, contextLabel: row.contextLabel || '', start: row.start, end: row.end,
       });
     });
     var manual = [];
@@ -1063,12 +1140,14 @@
       var formula = typeof entry.formula === 'string' ? entry.formula.trim() : '';
       if (!kind || !formula) return;
       var check = checkFormula(formula, catalog, FT);
+      var manualIsDice = Boolean(DICE && DICE.hasDiceSyntax(formula));
       manual.push({
         key: 'manual|' + String(entry.id || manual.length), id: String(entry.id || ''), kind: kind, origin: 'manual',
         fieldKey: '', fieldLabel: '自填', snippet: typeof entry.label === 'string' ? entry.label : '', autoSnippet: '',
         target: kind === 'bonus' ? String(entry.target || '') : '',
         targetLabel: kind === 'bonus' ? targetLabel(String(entry.target || '')) : '', formula: formula, autoFormula: '',
         enabled: entry.enabled !== false, deleted: false, confidence: 'manual', reasons: [], valid: check.valid, error: check.error,
+        isDice: manualIsDice, contextLabel: '', start: null, end: null,
       });
     });
     var orphans = Object.keys(overrides).filter(function (key) { return !used[key]; }).map(function (key) {
@@ -1095,7 +1174,7 @@
     return null;
   }
 
-  /** Bonus items of every active skill, shaped for formula-tools.deriveCharacter. */
+  /** Bonus items of every active skill (granted spells are standard skills in c.skills), shaped for formula-tools.deriveCharacter. */
   function collectSkillBonuses(character, schema, options) {
     var out = { attributes: {}, specials: {}, hp: [], sp: [], qi: [], customs: {}, rows: [] };
     var FT = formulaTools();
@@ -1103,10 +1182,8 @@
     var c = character || {};
     var catalog = (options && options.catalog) || FT.buildCatalog(c);
     var extraNames = (options && options.extraNames) || extraNamesFor(c);
-    (Array.isArray(c.skills) ? c.skills : []).forEach(function (skill) {
-      if (!skill || typeof skill !== 'object' || !skill.professionCode) return;
-      if (skill.bonusEnabled === false) return;
-      if (!FT.isSkillActive(c, skill)) return;
+
+    function addSkillBonuses(skill) {
       var skillName = String(skill.name || '').trim() || '未命名技能';
       var resolved = resolveSkillEffects(skill, schema, { catalog: catalog, extraNames: extraNames });
       resolved.bonuses.forEach(function (row) {
@@ -1124,7 +1201,47 @@
           formula: row.formula, snippet: row.snippet, fieldKey: row.fieldKey, origin: row.origin,
         });
       });
+    }
+
+    var seenIds = Object.create(null);
+    (Array.isArray(c.skills) ? c.skills : []).forEach(function (skill) {
+      if (!skill || typeof skill !== 'object') return;
+      if (skill.id) seenIds[skill.id] = true;
+      if (!skill.professionCode) return;
+      if (skill.bonusEnabled === false) return;
+      if (!FT.isSkillActive(c, skill)) return;
+      addSkillBonuses(skill);
     });
+
+    // 兼容兜底：未经过 normalizeCharacter 的旧对象仍可能带 magicBaseSpells / addedSpells，
+    // 仅在旧数组非空时按 id 去重补扫；已规范化角色的旧数组恒为空，不会重复计算。
+    var settings = c.skillSettings && typeof c.skillSettings === 'object' && !Array.isArray(c.skillSettings) ? c.skillSettings : null;
+    if (c.profile && c.profile.cls === '魔法师' && settings) {
+      var grants = [];
+      (Array.isArray(settings.magicBaseSpells) ? settings.magicBaseSpells : []).forEach(function (grant) { grants.push(grant); });
+      if (settings.magicCore && typeof settings.magicCore === 'object' && Array.isArray(settings.magicCore.addedSpells)) {
+        settings.magicCore.addedSpells.forEach(function (grant) { grants.push(grant); });
+      }
+      (Array.isArray(settings.magicMarkers) ? settings.magicMarkers : []).forEach(function (marker) {
+        if (!marker || typeof marker !== 'object' || marker.equipped === false) return;
+        (Array.isArray(marker.addedSpells) ? marker.addedSpells : []).forEach(function (grant) { grants.push(grant); });
+      });
+      grants.forEach(function (grant) {
+        if (!grant || typeof grant !== 'object' || Array.isArray(grant)) return;
+        if (grant.bonusEnabled === false) return;
+        if (grant.id && seenIds[grant.id]) return;
+        if (grant.id) seenIds[grant.id] = true;
+        addSkillBonuses({
+          id: grant.id,
+          name: grant.name,
+          professionCode: 'mofa',
+          fields: grant.fields || {},
+          effectOverrides: grant.effectOverrides,
+          manualEffects: grant.manualEffects,
+          bonusEnabled: grant.bonusEnabled,
+        });
+      });
+    }
     return out;
   }
 
@@ -1181,6 +1298,22 @@
         manual.push(row);
       });
       if (manual.length) out.manualEffects = manual;
+    }
+    if (typeof raw.linkageTargets === 'string') {
+      var linkageTargets = raw.linkageTargets.trim();
+      if (linkageTargets && linkageTargets.length <= 300) out.linkageTargets = linkageTargets;
+    }
+    if (Array.isArray(raw.mutedLinkages)) {
+      var seenLinkages = Object.create(null);
+      var mutedLinkages = [];
+      raw.mutedLinkages.forEach(function (value) {
+        if (typeof value !== 'string') return;
+        var item = value.trim();
+        if (!item || item.length > 160 || seenLinkages[item]) return;
+        seenLinkages[item] = true;
+        if (mutedLinkages.length < 80) mutedLinkages.push(item);
+      });
+      if (mutedLinkages.length) out.mutedLinkages = mutedLinkages;
     }
     return out;
   }

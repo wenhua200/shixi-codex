@@ -21,9 +21,11 @@ function intEnv(name, fallback) {
 
 export function resolveConfig(env = process.env) {
   const dataDir = env.SHIXI_DATA_DIR ? path.resolve(env.SHIXI_DATA_DIR) : path.join(serverRoot, 'data');
+  const portExplicit = (env.SHIXI_PORT !== undefined && env.SHIXI_PORT !== '') || (env.PORT !== undefined && env.PORT !== '');
   return {
     host: env.SHIXI_HOST || '127.0.0.1',
     port: intEnv('SHIXI_PORT', intEnv('PORT', 8787)),
+    portExplicit,
     dbPath: env.SHIXI_DB_PATH === ':memory:' ? ':memory:' : (env.SHIXI_DB_PATH ? path.resolve(env.SHIXI_DB_PATH) : path.join(dataDir, 'shixi.db')),
     snapshotPath: env.SHIXI_SKILLS_SNAPSHOT ? path.resolve(env.SHIXI_SKILLS_SNAPSHOT) : path.join(serverRoot, 'data', 'official-skills.snapshot.json'),
     itemsSnapshotPath: env.SHIXI_ITEMS_SNAPSHOT ? path.resolve(env.SHIXI_ITEMS_SNAPSHOT) : path.join(serverRoot, 'data', 'official-items.snapshot.json'),
@@ -50,19 +52,34 @@ export async function startServer({ env = process.env, quiet = false } = {}) {
     disableAdminSync: env.SHIXI_DISABLE_ADMIN_SYNC === '1',
   });
 
-  await new Promise((resolve, reject) => {
+  const listenOnce = port => new Promise((resolve, reject) => {
     const onError = error => { server.off('listening', onListening); reject(error); };
     const onListening = () => { server.off('error', onError); resolve(); };
     server.once('error', onError);
     server.once('listening', onListening);
-    server.listen(config.port, config.host);
+    server.listen(port, config.host);
   });
+
+  let fallbackFrom = null;
+  const maxAttempts = config.portExplicit ? 1 : 20;
+  for (let offset = 0; offset < maxAttempts; offset += 1) {
+    const candidatePort = config.port + offset;
+    try {
+      await listenOnce(candidatePort);
+      if (offset > 0) fallbackFrom = config.port;
+      break;
+    } catch (error) {
+      const retryable = !config.portExplicit && error && (error.code === 'EADDRINUSE' || error.code === 'EACCES') && offset + 1 < maxAttempts;
+      if (!retryable) throw error;
+    }
+  }
   const address = server.address();
   const baseUrl = `http://${config.host === '0.0.0.0' ? '127.0.0.1' : config.host}:${address.port}`;
   const stats = store.stats();
   if (!quiet) {
     console.log('');
     console.log('  时隙卡册后端已启动');
+    if (fallbackFrom !== null) console.log(`  提示：默认端口 ${fallbackFrom} 被其他程序占用或保留，已自动改用端口 ${address.port}`);
     console.log(`  角色卡网页   ${baseUrl}/`);
     console.log(`  接口健康检查 ${baseUrl}/api/v1/health`);
     const apiDocs = path.join(serverRoot, 'API.md');
@@ -95,7 +112,7 @@ if (isCli) {
     process.on('disconnect', () => stop('desktop_disconnected'));
   }).catch(error => {
     console.error('时隙卡册后端启动失败：', error && error.message ? error.message : error);
-    if (error && error.code === 'EADDRINUSE') console.error('端口已被占用，可用环境变量 SHIXI_PORT 换一个端口。');
+    if (error && (error.code === 'EADDRINUSE' || error.code === 'EACCES')) console.error('端口已被占用或被系统/代理程序保留，可用环境变量 SHIXI_PORT 换一个端口。');
     process.exit(1);
   });
 }

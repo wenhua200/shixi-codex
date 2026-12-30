@@ -115,9 +115,9 @@
     return targets.some(function (target) {
       var needle = normalizeSpellName(target).toLowerCase();
       if (!needle) return false;
-      if (full && (needle === full || needle.indexOf(full) >= 0 || full.indexOf(needle) >= 0)) return true;
-      if (base && (needle === base || needle.indexOf(base) >= 0 || base.indexOf(needle) >= 0)) return true;
-      return tags.some(function (tag) { return tag === needle || tag.indexOf(needle) >= 0 || needle.indexOf(tag) >= 0; });
+      if (full && (needle === full || full.indexOf(needle) >= 0)) return true;
+      if (base && (needle === base || base.indexOf(needle) >= 0)) return true;
+      return tags.some(function (tag) { return tag === needle || tag.indexOf(needle) >= 0; });
     });
   }
 

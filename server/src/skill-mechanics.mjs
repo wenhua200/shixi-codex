@@ -163,12 +163,14 @@ export function equipCapacity(character, professionCode, category = 'general') {
 
 export function countEquipped(character, professionCode, category = 'general') {
   return (character.skills || []).filter(skill => skill && skill.professionCode === professionCode
+    && !skill.grantedBy
     && (professionCode !== 'yineng' || skillCategoryOf(skill) === category)
     && (category === 'exclusive' || skill.equipped !== false)).length;
 }
 
 /** Default `equipped` for a newly learned skill. Extra 武者/魔法师/预存 or 通用灵术 are kept as not-equipped. */
 export function autoEquipForNewSkill(character, skill) {
+  if (skill && skill.grantedBy) return true;
   if (!skill || !skill.professionCode) return true;
   if (!EQUIP_LIMITED_CODES.has(skill.professionCode)) return true;
   const def = getSkillProfession(skill.professionCode);

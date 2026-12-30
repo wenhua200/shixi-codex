@@ -12,8 +12,10 @@ const net = require('node:net');
 const crypto = require('node:crypto');
 
 const HOST = '127.0.0.1';
-const PORT = 8787;
-const BASE_URL = `http://${HOST}:${PORT}`;
+const DEFAULT_PORT = 8787;
+const PORT_ATTEMPTS = 20;
+let activePort = DEFAULT_PORT;
+let BASE_URL = `http://${HOST}:${DEFAULT_PORT}`;
 const MAX_BACKUP_BYTES = 15 * 1024 * 1024;
 const MAX_HOTFIX_BYTES = 8 * 1024 * 1024;
 const userDataDir = process.env.SHIXI_DESKTOP_DATA_DIR || path.join(app.getPath('appData'), 'ShixiCodex');
@@ -109,16 +111,31 @@ function backendConfig() {
   };
 }
 
-function checkPortFree() {
+function pickFreePort() {
   return new Promise((resolve, reject) => {
-    const probe = net.createServer();
-    probe.unref();
-    probe.once('error', error => {
-      if (error.code === 'EADDRINUSE') {
-        reject(new Error('127.0.0.1:8787 已被占用。\n\n请先关闭此前打开的时隙卡册后端、另一个本程序窗口，或占用该端口的程序后重试。骰娘 API 固定使用这个地址，本程序不会静默改端口。'));
-      } else reject(new Error('无法检查本机端口 8787：' + error.message));
-    });
-    probe.listen(PORT, HOST, () => probe.close(() => resolve()));
+    let attempts = 0;
+    const tryPort = () => {
+      if (attempts >= PORT_ATTEMPTS) {
+        reject(new Error(`无法为时隙卡册找到可用的本机端口：已依次尝试 ${DEFAULT_PORT}–${DEFAULT_PORT + PORT_ATTEMPTS - 1}（共 ${PORT_ATTEMPTS} 个），均被占用或无权限监听。\n\n请关闭占用这些端口的程序（例如此前打开的时隙卡册、另一个本程序窗口或骰娘后端）后重试。`));
+        return;
+      }
+      const port = DEFAULT_PORT + attempts;
+      attempts += 1;
+      const probe = net.createServer();
+      probe.unref();
+      probe.once('error', error => {
+        if (error.code === 'EADDRINUSE' || error.code === 'EACCES') { tryPort(); return; }
+        reject(new Error(`无法检查本机端口 ${port}：${error.message}`));
+      });
+      probe.listen(port, HOST, () => {
+        probe.close(() => {
+          activePort = port;
+          BASE_URL = `http://${HOST}:${activePort}`;
+          resolve(port);
+        });
+      });
+    };
+    tryPort();
   });
 }
 
@@ -135,7 +152,7 @@ function waitForHealth(timeoutMs = 20000) {
     };
     const poll = () => {
       if (settled) return;
-      const req = http.get({ host: HOST, port: PORT, path: '/api/v1/health', timeout: 800 }, res => {
+      const req = http.get({ host: HOST, port: activePort, path: '/api/v1/health', timeout: 800 }, res => {
         let body = '';
         res.setEncoding('utf8');
         res.on('data', chunk => { body += chunk; });
@@ -166,7 +183,7 @@ function describeBackendExit(code, signal) {
 }
 
 async function startBackend() {
-  await checkPortFree();
+  await pickFreePort();
   const config = backendConfig();
   for (const [label, file] of [
     ['内置 Node 运行时', config.nodeExe], ['后端入口', config.serverEntry], ['前端页面', config.indexPath],
@@ -178,7 +195,7 @@ async function startBackend() {
   const env = {
     ...process.env,
     SHIXI_HOST: HOST,
-    SHIXI_PORT: String(PORT),
+    SHIXI_PORT: String(activePort),
     SHIXI_DATA_DIR: config.dataDir,
     SHIXI_DB_PATH: config.dbPath,
     SHIXI_SKILLS_SNAPSHOT: config.skillsSnapshot,
@@ -201,7 +218,7 @@ async function startBackend() {
     stdio: ['ignore', 'pipe', 'pipe', 'ipc'],
   });
   backendChild = child;
-  logBackend(`[desktop] starting bundled Node backend on ${BASE_URL}; data=${config.dataDir}\n`);
+  logBackend(`[desktop] starting bundled Node backend on ${BASE_URL}; port=${activePort}; data=${config.dataDir}\n`);
   child.stdout.on('data', logBackend);
   child.stderr.on('data', logBackend);
   let exited = false;

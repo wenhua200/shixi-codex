@@ -561,27 +561,61 @@
     }
   }
 
+  /**
+   * 与 server/src/magic-kit.mjs 的 resolveGrantedOwner 同口径：
+   * 根据 skill.grantedBy 与 c.skillSettings 返回 { kind, markerId, name, active } 或 null。
+   */
+  function grantedSkillOwner(c, skill) {
+    var by = skill && typeof skill === 'object' ? skill.grantedBy : null;
+    if (!by || typeof by !== 'object' || Array.isArray(by)) return null;
+    if (by.kind === 'base') return { kind: 'base', markerId: '', name: '法术基盘底板', active: true };
+    var settings = c && c.skillSettings && typeof c.skillSettings === 'object' ? c.skillSettings : {};
+    if (by.kind === 'core') {
+      var core = settings.magicCore && typeof settings.magicCore === 'object' && !Array.isArray(settings.magicCore) ? settings.magicCore : null;
+      if (!core) return null;
+      return { kind: 'core', markerId: core.id, name: core.name || '核心标志物', active: true };
+    }
+    if (by.kind === 'marker') {
+      var markerId = typeof by.markerId === 'string' ? by.markerId : '';
+      var markers = Array.isArray(settings.magicMarkers) ? settings.magicMarkers : [];
+      for (var i = 0; i < markers.length; i += 1) {
+        var marker = markers[i];
+        if (marker && typeof marker === 'object' && marker.id === markerId) {
+          return { kind: 'marker', markerId: marker.id, name: marker.name || '未命名标志物', active: marker.equipped !== false };
+        }
+      }
+    }
+    return null;
+  }
+
   function countActiveSkills(c) {
     var character = c || {};
     var count = 0;
+    var seen = Object.create(null);
     (Array.isArray(character.skills) ? character.skills : []).forEach(function (skill) {
+      if (!skill || typeof skill !== 'object') return;
+      if (skill.id) seen[skill.id] = true;
       if (isSkillActive(character, skill)) count += 1;
     });
+    // 兼容兜底：仅当调用方传入未迁移的旧对象（旧数组非空）时按 id 去重补计。
+    // 已规范化角色的 magicBaseSpells / addedSpells 恒为空，不会重复计算。
     var settings = character.skillSettings && typeof character.skillSettings === 'object' ? character.skillSettings : {};
     function grantActive(grant) { return grant && typeof grant === 'object' && grant.equipped !== false; }
-    (Array.isArray(settings.magicBaseSpells) ? settings.magicBaseSpells : []).forEach(function (grant) {
-      if (grantActive(grant)) count += 1;
-    });
+    function addLegacy(grant) {
+      if (!grantActive(grant)) return;
+      if (grant.id) {
+        if (seen[grant.id]) return;
+        seen[grant.id] = true;
+      }
+      count += 1;
+    }
+    (Array.isArray(settings.magicBaseSpells) ? settings.magicBaseSpells : []).forEach(addLegacy);
     if (settings.magicCore && typeof settings.magicCore === 'object') {
-      (Array.isArray(settings.magicCore.addedSpells) ? settings.magicCore.addedSpells : []).forEach(function (grant) {
-        if (grantActive(grant)) count += 1;
-      });
+      (Array.isArray(settings.magicCore.addedSpells) ? settings.magicCore.addedSpells : []).forEach(addLegacy);
     }
     (Array.isArray(settings.magicMarkers) ? settings.magicMarkers : []).forEach(function (marker) {
       if (!marker || marker.equipped === false) return;
-      (Array.isArray(marker.addedSpells) ? marker.addedSpells : []).forEach(function (grant) {
-        if (grantActive(grant)) count += 1;
-      });
+      (Array.isArray(marker.addedSpells) ? marker.addedSpells : []).forEach(addLegacy);
     });
     return count;
   }
@@ -594,11 +628,19 @@
    */
   function isSkillActive(c, skill) {
     if (!skill || typeof skill !== 'object') return false;
+    var profileClass = c && c.profile && c.profile.cls ? c.profile.cls : '';
+    if (skill.grantedBy) {
+      // 绑定到基盘/核心/标志物的法术：要求角色为魔法师（或匹配其职业码对应职业），
+      // 生效与否完全由所属标志物是否装载决定；skill.equipped 仅用于列表置顶。
+      var boundClass = skill.professionCode ? PROFESSION_CLASS[skill.professionCode] : '';
+      if (profileClass !== '魔法师' && (!boundClass || profileClass !== boundClass)) return false;
+      var owner = grantedSkillOwner(c, skill);
+      return !!(owner && owner.active);
+    }
     var code = skill.professionCode;
     if (!code) return true;
     var expectedClass = PROFESSION_CLASS[code];
     if (!expectedClass) return true;
-    var profileClass = c && c.profile && c.profile.cls ? c.profile.cls : '';
     if (profileClass !== expectedClass) return false;
     if (code === 'yineng' && skill.skillCategory === 'exclusive') return true;
     if (code === 'wuzhe' || code === 'mofa' || code === 'keji' || code === 'yineng') return skill.equipped !== false;
@@ -1095,6 +1137,7 @@
     evaluateCurrentInput: evaluateCurrentInput,
     isSkillActive: isSkillActive,
     countActiveSkills: countActiveSkills,
+    grantedSkillOwner: grantedSkillOwner,
     deriveCharacter: deriveCharacter,
     syncFormulaValues: syncFormulaValues,
     formulaErrorText: formulaErrorText,

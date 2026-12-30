@@ -1,19 +1,19 @@
 {
   "schemaVersion": 1,
   "hotfix": {
-    "version": "0.4.1+10",
-    "coreVersion": "0.4.1",
-    "minCoreVersion": "0.4.1",
-    "sha256": "921a62a43af6dfc7b230b0a9cc09a5181968a488070542bdd1a72ac8ebb1d103",
-    "sizeBytes": 1879698,
-    "url": "https://not-don-quixote.kdns.fr/updates/index.html?v=0.4.1%2B10&h=921a62a43af6",
-    "notes": "行囊背包与仓库中的普通物品、同步标志物及法术基盘现已统一支持默认折叠、点击展开完整详情，并在重绘时保留展开状态",
-    "publishedAt": "2026-12-29T09:10:49.579Z"
+    "version": "0.5.0",
+    "coreVersion": "0.5.0",
+    "minCoreVersion": "0.5.0",
+    "sha256": "1d4c1749cb3437875140984098ddd125d7d8d9d2e69237e5f9d6683e89ed97f5",
+    "sizeBytes": 2051680,
+    "url": "https://not-don-quixote.kdns.fr/updates/index.html?v=0.5.0&h=1d4c1749cb34",
+    "notes": "v0.5.0 正式版：技能工作台重构、骰子与复合算式引擎、全职业通用联动、标志物法术统一绑定与端口冲突自动顺延",
+    "publishedAt": "2026-12-30T13:37:33.966Z"
   },
   "installer": {
-    "version": "0.4.1",
-    "notes": "内置前端热更新与大版本更新提醒底座，修复魔法原文特征解析",
-    "releaseUrl": "https://github.com/wenhua200/shixi-codex/releases/latest",
-    "publishedAt": "2026-12-29T09:10:49.579Z"
+    "version": "0.5.0",
+    "notes": "v0.5.0 大版本更新（含后端与桌面端核心升级，请下载新安装包）：技能游玩/编辑双模式、复合骰式自动下取整与 .r 复制/内置掷骰、全职业通用联动与自定义摘要、标志物法术统一并入技能表支持双向绑定与安全解绑、职业核心顶部分页与紧凑检索列表、自动避开 8787 端口冲突。",
+    "releaseUrl": "https://github.com/wenhua200/shixi-codex/releases/tag/v0.5.0",
+    "publishedAt": "2026-12-30T13:37:33.966Z"
   }
 }

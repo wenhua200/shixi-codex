@@ -28,6 +28,8 @@
   const MAGIC_TOOLS = window.SHIXI_MAGIC_TOOLS || {};
   const FORMULA = window.SHIXI_FORMULA;
   const SKILL_TOOLS = window.SHIXI_SKILL_TOOLS || {};
+  const DICE_TOOLS = window.SHIXI_DICE_TOOLS || {};
+  const LINKAGE_TOOLS = window.SHIXI_LINKAGE_TOOLS || {};
   const ITEM_TOOLS = window.SHIXI_ITEM_TOOLS;
   const XLSX_IMPORT = window.SHIXI_XLSX_IMPORT || {};
   const MARKER_ENHANCEMENT_KINDS = Array.isArray(MAGIC_TOOLS.ENHANCEMENT_KINDS) ? MAGIC_TOOLS.ENHANCEMENT_KINDS : ['tag', 'spell', 'casting'];
@@ -2061,9 +2063,9 @@
   function currentSkillDetailName() {
     const row = getSelectedRow();
     if (!row) return '技能详情';
-    const skill = row.skill || (row.view ? row.view : null);
+    const skill = row.skill || null;
     if (skill && String(skill.name || '').trim()) return skill.name;
-    return row.kind === 'grant' ? '标志物法术' : '未命名技能';
+    return row.owner ? '标志物法术' : '未命名技能';
   }
 
   function currentLibraryDetailName() {
@@ -2173,23 +2175,84 @@
     return fields;
   }
 
-  function normalizeGrantedSpell(raw) {
+  function normalizeGrantedBy(raw) {
     if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
-    const officialSkillId = typeof raw.officialSkillId === 'string' && raw.officialSkillId.trim() ? raw.officialSkillId.trim().slice(0, 160) : '';
-    const source = raw.source === 'official' || (!raw.source && officialSkillId) ? 'official' : 'custom';
+    if (raw.kind === 'base') return { kind: 'base' };
+    if (raw.kind === 'core' || raw.kind === 'marker') {
+      const markerId = typeof raw.markerId === 'string' ? raw.markerId.trim() : '';
+      if (!markerId || markerId.length > 120) return null;
+      return { kind: raw.kind, markerId };
+    }
+    return null;
+  }
+
+  function grantedByFor(ownerKind, markerId = '') {
+    if (ownerKind === 'base') return { kind: 'base' };
+    if (ownerKind !== 'core' && ownerKind !== 'marker') return null;
+    return normalizeGrantedBy({ kind: ownerKind, markerId: String(markerId || '').trim() });
+  }
+
+  /** 旧额外法术迁入标准技能时使用：保留 id、栏目与完整效果状态，并挂上 grantedBy。 */
+  function makeMageSkill(raw, grantedBy, options = {}) {
+    const source = raw && typeof raw === 'object' && !Array.isArray(raw) ? raw : {};
+    const rawId = typeof source.id === 'string' && source.id.length <= 120 && /^[A-Za-z0-9][A-Za-z0-9_-]*$/.test(source.id) ? source.id : '';
     const fields = emptyMageSpellFields();
-    const src = raw.fields && typeof raw.fields === 'object' && !Array.isArray(raw.fields) ? raw.fields : {};
+    const src = source.fields && typeof source.fields === 'object' && !Array.isArray(source.fields) ? source.fields : {};
     MAGE_FIELD_KEYS.forEach(key => { fields[key] = String(src[key] ?? '').trim(); });
-    return {
-      id: typeof raw.id === 'string' && /^[A-Za-z0-9][A-Za-z0-9_-]*$/.test(raw.id) && raw.id.length <= 120 ? raw.id : uid('grant'),
-      source,
-      name: String(raw.name ?? '').trim(),
+    const officialSkillId = typeof source.officialSkillId === 'string' && source.officialSkillId.trim() ? source.officialSkillId.trim().slice(0, 160) : '';
+    const binding = normalizeGrantedBy(grantedBy);
+    const skill = {
+      id: options.keepId && rawId ? rawId : uid(options.idPrefix || 'skill'),
+      name: String(source.name ?? '').trim(),
+      professionCode: 'mofa',
       fields,
-      notes: String(raw.notes ?? ''),
-      equipped: raw.equipped !== false,
-      favorite: raw.favorite === true,
+      notes: String(source.notes ?? ''),
+      favorite: source.favorite === true,
+      equipped: source.equipped !== false,
       ...(officialSkillId ? { officialSkillId } : {}),
+      ...(binding ? { grantedBy: binding } : {}),
     };
+    // 与普通技能共用完整效果状态：bonusEnabled / effectOverrides / manualEffects / 联动字段都稀疏保留。
+    if (SKILL_TOOLS && typeof SKILL_TOOLS.normalizeEffectState === 'function') Object.assign(skill, SKILL_TOOLS.normalizeEffectState(source) || {});
+    return skill;
+  }
+
+  function grantedSkillOwner(c, skill) {
+    if (!skill || !skill.grantedBy) return null;
+    const binding = normalizeGrantedBy(skill.grantedBy);
+    if (!binding) return null;
+    if (binding.kind === 'base') return { kind: 'base', markerId: '', ownerName: '法术基盘底板', ownerActive: true, marker: null };
+    const settings = c && c.skillSettings && typeof c.skillSettings === 'object' ? c.skillSettings : {};
+    if (binding.kind === 'core') {
+      const core = settings.magicCore;
+      if (!core) return null;
+      return { kind: 'core', markerId: core.id, ownerName: core.name || '核心标志物', ownerActive: true, marker: core };
+    }
+    const markers = Array.isArray(settings.magicMarkers) ? settings.magicMarkers : [];
+    const marker = markers.find(item => item && item.id === binding.markerId) || null;
+    if (!marker) return null;
+    return { kind: 'marker', markerId: marker.id, ownerName: marker.name || '未命名标志物', ownerActive: marker.equipped !== false, marker };
+  }
+
+  function skillsGrantedBy(c, kind, markerId = '') {
+    return ((c && c.skills) || []).filter(skill => {
+      const binding = normalizeGrantedBy(skill && skill.grantedBy);
+      if (!binding || binding.kind !== kind) return false;
+      return kind === 'base' || !markerId || binding.markerId === markerId;
+    });
+  }
+
+  function unbindSkillsFor(c, kind, markerId = '') {
+    let count = 0;
+    ((c && c.skills) || []).forEach(skill => {
+      const binding = normalizeGrantedBy(skill && skill.grantedBy);
+      if (!binding || binding.kind !== kind) return;
+      if (kind !== 'base' && markerId && binding.markerId !== markerId) return;
+      delete skill.grantedBy;
+      skill.equipped = false;
+      count += 1;
+    });
+    return count;
   }
 
   function normalizeMarkerEnhancement(raw) {
@@ -2210,7 +2273,7 @@
       quality: String(raw.quality ?? ''),
       description: String(raw.description ?? ''),
       equipped: raw.equipped !== false,
-      addedSpells: Array.isArray(raw.addedSpells) ? raw.addedSpells.map(normalizeGrantedSpell).filter(Boolean) : [],
+      addedSpells: [],
       enhancements: Array.isArray(raw.enhancements) ? raw.enhancements.map(normalizeMarkerEnhancement).filter(Boolean) : [],
       notes: String(raw.notes ?? ''),
       ...(typeof raw.officialItemId === 'string' && raw.officialItemId ? { officialItemId: raw.officialItemId.slice(0, 160) } : {}),
@@ -2226,7 +2289,7 @@
       magicBase: allowedMagic.includes(src.magicBase) ? src.magicBase : (MAGIC_BASE_BY_CODE.other ? 'other' : (allowedMagic[0] || '')),
       terminalSlots: Number.isInteger(src.terminalSlots) && src.terminalSlots >= 0 && src.terminalSlots <= 99 ? src.terminalSlots : null,
       magicBonus: Number.isInteger(src.magicBonus) && src.magicBonus >= 0 && src.magicBonus <= 99 ? src.magicBonus : null,
-      magicBaseSpells: Array.isArray(src.magicBaseSpells) ? src.magicBaseSpells.map(normalizeGrantedSpell).filter(Boolean) : [],
+      magicBaseSpells: [],
       magicCore,
       magicMarkers: Array.isArray(src.magicMarkers) ? src.magicMarkers.map(normalizeMarker).filter(Boolean) : [],
     };
@@ -2264,20 +2327,6 @@
     return id ? (officialLibrary.items.find(item => item.id === id) || null) : null;
   }
 
-  /** Resolve a data-only granted spell; official links use the current catalog when loaded, cached fields as fallback. */
-  function grantedSpellView(grant) {
-    const linked = Boolean(grant && grant.source === 'official' && grant.officialSkillId);
-    const item = linked ? officialSkillById(grant.officialSkillId) : null;
-    if (item) return { name: item.name || grant.name || '未命名法术', fields: item.fields || grant.fields || {}, notes: grant.notes || '', linked: true, linkBroken: false };
-    return {
-      name: (grant && grant.name) || '',
-      fields: (grant && grant.fields) || {},
-      notes: (grant && grant.notes) || '',
-      linked,
-      linkBroken: linked && officialLibrary.loaded,
-    };
-  }
-
   /** Every recorded marker effect with its owner and whether that owner is currently active. */
   function allMarkerEnhancementRows(c) {
     const settings = normalizeSkillSettings(c && c.skillSettings);
@@ -2298,30 +2347,9 @@
     return allMarkerEnhancementRows(c).filter(row => row.ownerActive && MARKER_ENHANCEMENT_KINDS.includes(row.kind));
   }
 
-  /** Every spell granted by the base/core/any ordinary marker, including records of unloaded markers, for the unified skill list. */
-  function allGrantedSpellEntries(c) {
-    const settings = normalizeSkillSettings(c && c.skillSettings);
-    const out = [];
-    settings.magicBaseSpells.forEach((grant, index) => out.push({ grant, path: `skillSettings.magicBaseSpells.${index}`, ownerKind: 'base', ownerId: 'base', ownerName: '法术基盘底板', ownerActive: true }));
-    if (settings.magicCore) {
-      const core = settings.magicCore;
-      core.addedSpells.forEach((grant, index) => out.push({ grant, path: `skillSettings.magicCore.addedSpells.${index}`, ownerKind: 'core', ownerId: core.id, ownerName: core.name.trim() || '核心标志物', ownerActive: true }));
-    }
-    settings.magicMarkers.forEach((marker, markerIndex) => {
-      const ownerActive = marker.equipped !== false;
-      marker.addedSpells.forEach((grant, index) => out.push({ grant, path: `skillSettings.magicMarkers.${markerIndex}.addedSpells.${index}`, ownerKind: 'marker', ownerId: marker.id, ownerName: marker.name.trim() || '未命名标志物', ownerActive }));
-    });
-    return out;
-  }
-
-  /** All extra spells whose owner is available. Pinning changes display order only. */
-  function activeGrantedSpellEntries(c) {
-    return allGrantedSpellEntries(c).filter(entry => entry.ownerActive);
-  }
-
-  function grantEffectsForEntry(entry, c = current) {
-    if (!entry || entry.ownerKind === 'base') return [];
-    return allMarkerEnhancementRows(c).filter(row => row.kind === 'grant' && row.ownerKind === entry.ownerKind && row.ownerId === entry.ownerId);
+  function grantEffectsForSkill(skill, owner, c = current) {
+    if (!skill || !owner || owner.kind === 'base') return [];
+    return allMarkerEnhancementRows(c).filter(row => row.kind === 'grant' && row.ownerKind === owner.kind && row.ownerId === owner.markerId);
   }
 
   /** Set the mage's extra spell slots from a player-entered integer. Blank restores the common base preset. */
@@ -2447,7 +2475,7 @@
   }
 
   function countEquippedSkills(c, professionCode, category = 'general') {
-    return ((c && c.skills) || []).filter(skill => skill && skill.professionCode === professionCode
+    return ((c && c.skills) || []).filter(skill => skill && skill.professionCode === professionCode && !skill.grantedBy
       && (professionCode !== 'yineng' || skillCategoryOf(skill) === category)
       && (category === 'exclusive' || skill.equipped !== false)).length;
   }
@@ -2461,6 +2489,7 @@
   }
 
   function autoEquipForNewSkill(c, skill) {
+    if (skill && skill.grantedBy) return true;
     if (!skill || !skill.professionCode) return true;
     if (!['wuzhe', 'mofa', 'keji', 'yineng'].includes(skill.professionCode)) return true;
     const def = getSkillProfession(skill.professionCode);
@@ -2472,6 +2501,12 @@
   }
 
   function skillEquipState(c, skill) {
+    const owner = grantedSkillOwner(c, skill);
+    if (owner) {
+      const pinned = skill.equipped !== false;
+      const active = owner.ownerActive && pinned;
+      return { key: 'granted', label: !owner.ownerActive ? '不可用' : (active ? '已置顶' : '未置顶'), active, toggle: false, owner };
+    }
     if (!skill || !skill.professionCode) return { key: 'legacy', label: '旧版自由格式', active: true, toggle: false };
     const def = getSkillProfession(skill.professionCode);
     if (!def) return { key: 'legacy', label: '旧版自由格式', active: true, toggle: false };
@@ -2556,13 +2591,17 @@
 
   function normalizeRecordItems(value) {
     if (!Array.isArray(value)) return [];
-    return value.filter(v => v && typeof v === 'object').map(v => ({
-      id: typeof v.id === 'string' && v.id ? v.id : uid('rec'),
-      name: String(v.name ?? ''),
-      effect: String(v.effect ?? ''),
-      note: String(v.note ?? ''),
-      ...(v.refId ? { refId: String(v.refId) } : {}),
-    }));
+    return value.filter(v => v && typeof v === 'object').map(v => {
+      const linkageTargets = typeof v.linkageTargets === 'string' ? v.linkageTargets.trim().slice(0, 300) : '';
+      return {
+        id: typeof v.id === 'string' && v.id ? v.id : uid('rec'),
+        name: String(v.name ?? ''),
+        effect: String(v.effect ?? ''),
+        note: String(v.note ?? ''),
+        ...(v.refId ? { refId: String(v.refId) } : {}),
+        ...(linkageTargets ? { linkageTargets } : {}),
+      };
+    });
   }
 
   function createBlank(name = '未命名角色') {
@@ -2640,6 +2679,25 @@
       const parsedAvatarUpdatedAt = Number(rawAvatarUpdatedAt);
       if (Number.isFinite(parsedAvatarUpdatedAt) && parsedAvatarUpdatedAt > 0) c.profile.avatarUpdatedAt = Math.floor(parsedAvatarUpdatedAt);
     }
+    // 联动缩略描述自定义：稀疏保存，空对象不挂键，与后端 normalizeLinkageSummaries 保持一致。
+    delete c.linkageSummaries;
+    const rawLinkageSummaries = raw.linkageSummaries && typeof raw.linkageSummaries === 'object' && !Array.isArray(raw.linkageSummaries) ? raw.linkageSummaries : null;
+    if (rawLinkageSummaries) {
+      const linkageSummaries = {};
+      let linkageSummaryCount = 0;
+      for (const [rawKey, rawValue] of Object.entries(rawLinkageSummaries)) {
+        if (linkageSummaryCount >= 200) break;
+        if (typeof rawValue !== 'string') continue;
+        const summaryKey = rawKey.trim();
+        const summaryValue = rawValue.trim();
+        if (!summaryKey || summaryKey.length > 200) continue;
+        if (!summaryValue || summaryValue.length > 160) continue;
+        if (Object.prototype.hasOwnProperty.call(linkageSummaries, summaryKey)) continue;
+        linkageSummaries[summaryKey] = summaryValue;
+        linkageSummaryCount += 1;
+      }
+      if (linkageSummaryCount > 0) c.linkageSummaries = linkageSummaries;
+    }
     c.skillSettings = normalizeSkillSettings(raw.skillSettings);
     c.itemFormats = Array.isArray(raw.itemFormats) ? raw.itemFormats.map(v => ITEM_TOOLS.normalizeCustomItemFormat(v, uid)).filter(Boolean) : [];
     c.starterGear = ITEM_TOOLS.normalizeStarterGear(raw.starterGear);
@@ -2713,6 +2771,7 @@
         const src = v.fields && typeof v.fields === 'object' ? v.fields : {};
         const fields = {};
         def.fields.forEach(field => { fields[field.key] = String(src[field.key] ?? ''); });
+        const grantedBy = normalizeGrantedBy(v.grantedBy);
         return {
           id: v.id || uid('skill'),
           name: String(v.name ?? ''),
@@ -2724,11 +2783,65 @@
           ...(def.code === 'yineng' ? { skillCategory: v.skillCategory === 'exclusive' ? 'exclusive' : 'general' } : {}),
           ...(v.costChoice !== undefined && v.costChoice !== null && v.costChoice !== '' && Number.isFinite(Number(v.costChoice)) && Number(v.costChoice) >= 0 ? { costChoice: Number(v.costChoice) } : {}),
           ...(typeof v.officialSkillId === 'string' && v.officialSkillId ? { officialSkillId: v.officialSkillId } : {}),
+          ...(grantedBy ? { grantedBy } : {}),
           ...(SKILL_TOOLS.normalizeEffectState ? SKILL_TOOLS.normalizeEffectState(v) : {}),
         };
       }
       return null;
     }) : [];
+
+    // 旧卡无损迁移：历史 magicBaseSpells / magicCore.addedSpells / magicMarkers[].addedSpells
+    // 统一转成标准 mofa 技能并挂 grantedBy；随后旧数组恒为空。
+    const rawSettings = raw.skillSettings && typeof raw.skillSettings === 'object' && !Array.isArray(raw.skillSettings) ? raw.skillSettings : {};
+    const migrateLegacyGrant = (rawGrant, grantedBy) => {
+      if (!rawGrant || typeof rawGrant !== 'object' || Array.isArray(rawGrant)) return;
+      const skill = makeMageSkill(rawGrant, grantedBy, { keepId: true, idPrefix: 'grant' });
+      if (!skill) return;
+      const existing = c.skills.find(item => item.id === skill.id);
+      if (existing) {
+        if (!existing.grantedBy) existing.grantedBy = skill.grantedBy;
+        return;
+      }
+      c.skills.push(skill);
+    };
+    for (const grant of Array.isArray(rawSettings.magicBaseSpells) ? rawSettings.magicBaseSpells : []) {
+      migrateLegacyGrant(grant, { kind: 'base' });
+    }
+    if (c.skillSettings.magicCore && rawSettings.magicCore && typeof rawSettings.magicCore === 'object' && !Array.isArray(rawSettings.magicCore)) {
+      for (const grant of Array.isArray(rawSettings.magicCore.addedSpells) ? rawSettings.magicCore.addedSpells : []) {
+        migrateLegacyGrant(grant, { kind: 'core', markerId: c.skillSettings.magicCore.id });
+      }
+    }
+    const rawMarkers = Array.isArray(rawSettings.magicMarkers) ? rawSettings.magicMarkers.filter(v => v && typeof v === 'object' && !Array.isArray(v)) : [];
+    const markerCount = Math.min(rawMarkers.length, c.skillSettings.magicMarkers.length);
+    for (let i = 0; i < markerCount; i += 1) {
+      const marker = c.skillSettings.magicMarkers[i];
+      for (const grant of Array.isArray(rawMarkers[i].addedSpells) ? rawMarkers[i].addedSpells : []) {
+        migrateLegacyGrant(grant, { kind: 'marker', markerId: marker.id });
+      }
+    }
+    c.skillSettings.magicBaseSpells = [];
+    if (c.skillSettings.magicCore) c.skillSettings.magicCore.addedSpells = [];
+    for (const marker of c.skillSettings.magicMarkers) marker.addedSpells = [];
+
+    // 归属校验：失效的标志物/核心绑定自动解绑为普通未装配技能，技能与笔记始终保留。
+    for (const skill of c.skills) {
+      if (!skill.grantedBy) continue;
+      const binding = normalizeGrantedBy(skill.grantedBy);
+      if (!binding) { delete skill.grantedBy; skill.equipped = false; continue; }
+      if (binding.kind === 'base') { skill.grantedBy = { kind: 'base' }; continue; }
+      if (binding.kind === 'core') {
+        if (c.skillSettings.magicCore) skill.grantedBy = { kind: 'core', markerId: c.skillSettings.magicCore.id };
+        else { delete skill.grantedBy; skill.equipped = false; }
+        continue;
+      }
+      if (c.skillSettings.magicMarkers.some(marker => marker.id === binding.markerId)) {
+        skill.grantedBy = { kind: 'marker', markerId: binding.markerId };
+      } else {
+        delete skill.grantedBy;
+        skill.equipped = false;
+      }
+    }
 
     c.classCore = { description: String(raw.classCore && typeof raw.classCore === 'object' ? (raw.classCore.description ?? '') : '') };
     c.customTraits = normalizeRecordItems(raw.customTraits);
@@ -3468,21 +3581,21 @@
           let readonlyEntry;
           let previewText;
           let badge = '';
-          if (row.kind === 'grant' && row.entry && row.view) {
-            const fields = readonlySkillFieldPairs(row.view.fields, null);
-            const effects = grantEffectsForEntry(row.entry, c).map(effect => ({
+          if (row.owner) {
+            const fields = readonlySkillFieldPairs(row.skill.fields, null);
+            const effects = grantEffectsForSkill(row.skill, row.owner, c).map(effect => ({
               label: MARKER_ENHANCEMENT_LABELS[effect.kind] || '给魔法的效果',
               ownerName: String(effect.ownerName || '').trim(),
               effect: String(effect.effect || '').trim(),
             }));
-            badge = readonlyGrantedOwnerLabel(row.entry);
+            badge = readonlyGrantedOwnerLabel({ ownerKind: row.owner.kind, ownerName: row.owner.ownerName });
             previewText = readonlyGrantPreview(fields, notes);
             readonlyEntry = {
               grant: true,
               name: String(s.name || '').trim() || '未命名法术',
               professionLabel: '',
               sourceLabel: badge,
-              status: readonlyGrantedStatus(row.entry),
+              status: readonlyGrantedStatus({ ownerActive: row.owner.ownerActive, skill: row.skill }),
               tags,
               fields,
               notes,
@@ -3506,11 +3619,11 @@
             };
           }
           const preview = (previewText || '尚未填写效果').replace(/\s+/g, ' ');
-          const name = String(s.name || '').trim() || (row.kind === 'grant' ? '未命名法术' : '未命名技能');
+          const name = String(s.name || '').trim() || (row.owner ? '未命名法术' : '未命名技能');
           return `<details class="glance-skill-card">
             <summary class="glance-skill-summary">
               ${s.favorite ? `<span class="mini-star">${icon('star')}</span>` : ''}
-              <span class="glance-skill-copy"><strong><span>${esc(name)}</span>${badge ? `<em class="glance-skill-type${row.kind === 'grant' ? ' is-source' : ''}">${esc(badge)}</em>` : ''}</strong><small>${esc(preview)}</small></span>
+              <span class="glance-skill-copy"><strong><span>${esc(name)}</span>${badge ? `<em class="glance-skill-type${row.owner ? ' is-source' : ''}">${esc(badge)}</em>` : ''}</strong><small>${esc(preview)}</small></span>
               <span class="glance-skill-fold" aria-hidden="true">${icon('chevron')}</span>
             </summary>
             <div class="glance-skill-body">${readonlySkillBodyHtml(readonlyEntry)}<button type="button" class="btn-link glance-skill-edit" data-action="open-skill" data-id="${esc(s.id)}">在技能页编辑 →</button></div>
@@ -4452,9 +4565,9 @@
 
   function selectedSkillForEffects() {
     const row = getSelectedRow();
-    if (!row || row.kind !== 'skill') return null;
-    const skill = current.skills.find(s => s.id === row.id);
-    return skill ? { row, skill } : null;
+    if (!row) return null;
+    const skill = row.skill || current.skills.find(s => s.id === row.id) || null;
+    return skill ? { row, skill, target: skill } : null;
   }
 
   function findEffectRow(resolved, key) {
@@ -4493,16 +4606,27 @@
     if (!item) return false;
     const value = String(text == null ? '' : text).trim();
     if (!value) { toast('请输入算式或数值。', 'error', 3600); return false; }
-    const before = new Set(computeCharacter(current).formulas.issues.map(formulaIssueSignature));
+    const isBonus = item.kind === 'bonus';
     const probe = clone(current);
+    let derived;
+    const before = new Set(computeCharacter(current).formulas.issues.map(formulaIssueSignature));
     const probeSkill = probe.skills.find(s => s.id === ctx.skill.id);
-    applyEffectFormula(probeSkill, item, value);
-    const derived = computeCharacter(probe);
+    if (probeSkill) applyEffectFormula(probeSkill, item, value);
+    derived = computeCharacter(probe);
     const newIssues = derived.formulas.issues.filter(issue => issue.path.startsWith('skillBonuses.') && !before.has(formulaIssueSignature(issue)));
     if (newIssues.length) { toast('未保存：' + formulaIssueCopy(newIssues[0]), 'error', 5200); return false; }
-    const check = FORMULA.evaluateLiveFormula(value, FORMULA.buildCatalog(probe), derived.referenceValues);
-    if (!check.ok) { toast('未保存：' + check.error, 'error', 5200); return false; }
-    applyEffectFormula(ctx.skill, item, value);
+    const catalog = FORMULA.buildCatalog(probe);
+    if (isBonus) {
+      const check = FORMULA.evaluateLiveFormula(value, catalog, derived.referenceValues);
+      if (!check.ok) { toast('未保存：' + check.error, 'error', 5200); return false; }
+    } else if (DICE_TOOLS.hasDiceSyntax && DICE_TOOLS.hasDiceSyntax(value)) {
+      const check = DICE_TOOLS.evaluateDiceExpression(value, catalog, FORMULA, derived.referenceValues);
+      if (!check || !check.ok) { toast('未保存：' + ((check && check.error) || '骰式无法解析'), 'error', 5200); return false; }
+    } else {
+      const check = FORMULA.evaluateLiveFormula(value, catalog, derived.referenceValues);
+      if (!check.ok) { toast('未保存：' + check.error, 'error', 5200); return false; }
+    }
+    applyEffectFormula(ctx.target, item, value);
     markChanged();
     if (item.kind === 'bonus') renderRoute({ keepScroll: true }); else refreshSkillEffectsPanel();
     focusEffectFormula(key);
@@ -4520,10 +4644,10 @@
       updateSkillManualEffect(item.id, { label: value.slice(0, 40) });
       return;
     }
-    const next = value && value !== item.autoSnippet ? value.slice(0, 200) : null;
-    setSkillOverride(ctx.skill, key, { snippet: next });
+    const next = (!value || value === item.autoSnippet || (item.contextLabel && value === item.contextLabel)) ? null : value.slice(0, 200);
+    setSkillOverride(ctx.target, key, { snippet: next });
     markChanged();
-    renderRoute({ keepScroll: true });
+    refreshSkillEffectsPanel();
   }
 
   /** Hide an automatically recognised row without touching the skill's original text; restorable via reset. */
@@ -4533,7 +4657,7 @@
     const item = findEffectRow(resolveSkillEffectsFor(ctx.skill), key);
     if (!item) return;
     if (item.origin === 'manual') { removeSkillManualEffect(item.id); return; }
-    setSkillOverride(ctx.skill, key, { deleted: true });
+    setSkillOverride(ctx.target, key, { deleted: true });
     markChanged();
     renderRoute({ keepScroll: true });
     toast('已删除这条识别结果；需要时可点「恢复自动识别」。', 'success', 3200);
@@ -4545,9 +4669,9 @@
     const item = findEffectRow(resolveSkillEffectsFor(ctx.skill), key);
     if (!item) return;
     if (item.origin === 'manual') {
-      const entry = (ctx.skill.manualEffects || []).find(row => row.id === item.id);
+      const entry = (ctx.target.manualEffects || []).find(row => row.id === item.id);
       if (entry) entry.enabled = enabled;
-    } else setSkillOverride(ctx.skill, key, { enabled });
+    } else setSkillOverride(ctx.target, key, { enabled });
     markChanged();
     renderRoute({ keepScroll: true });
   }
@@ -4555,7 +4679,7 @@
   function setSkillBonusMaster(enabled) {
     const ctx = selectedSkillForEffects();
     if (!ctx) return;
-    if (enabled) delete ctx.skill.bonusEnabled; else ctx.skill.bonusEnabled = false;
+    if (enabled) delete ctx.target.bonusEnabled; else ctx.target.bonusEnabled = false;
     markChanged();
     renderRoute({ keepScroll: true });
   }
@@ -4563,13 +4687,13 @@
   function addSkillManualEffect(kind) {
     const ctx = selectedSkillForEffects();
     if (!ctx) return;
-    const list = Array.isArray(ctx.skill.manualEffects) ? ctx.skill.manualEffects.slice() : [];
+    const list = Array.isArray(ctx.target.manualEffects) ? ctx.target.manualEffects.slice() : [];
     if (list.length >= 20) { toast('手动条目最多 20 条。', 'error', 3600); return; }
     const id = uid('effect');
     list.push(kind === 'bonus'
       ? { id, kind: 'bonus', target: 'attr.strength', formula: '1', enabled: true }
       : { id, kind: 'calc', target: '', formula: '1', enabled: true });
-    ctx.skill.manualEffects = list;
+    ctx.target.manualEffects = list;
     markChanged();
     renderRoute({ keepScroll: true });
     focusEffectFormula('manual|' + id);
@@ -4578,7 +4702,7 @@
   function updateSkillManualEffect(id, patch) {
     const ctx = selectedSkillForEffects();
     if (!ctx) return;
-    const entry = (ctx.skill.manualEffects || []).find(row => row.id === id);
+    const entry = (ctx.target.manualEffects || []).find(row => row.id === id);
     if (!entry) return;
     Object.assign(entry, patch);
     markChanged();
@@ -4587,9 +4711,9 @@
 
   function removeSkillManualEffect(id) {
     const ctx = selectedSkillForEffects();
-    if (!ctx || !Array.isArray(ctx.skill.manualEffects)) return;
-    ctx.skill.manualEffects = ctx.skill.manualEffects.filter(row => row.id !== id);
-    if (!ctx.skill.manualEffects.length) delete ctx.skill.manualEffects;
+    if (!ctx || !Array.isArray(ctx.target.manualEffects)) return;
+    ctx.target.manualEffects = ctx.target.manualEffects.filter(row => row.id !== id);
+    if (!ctx.target.manualEffects.length) delete ctx.target.manualEffects;
     markChanged();
     renderRoute({ keepScroll: true });
   }
@@ -4597,7 +4721,7 @@
   function resetSkillEffect(key) {
     const ctx = selectedSkillForEffects();
     if (!ctx) return;
-    setSkillOverride(ctx.skill, key, { formula: null, enabled: null, snippet: null, deleted: null });
+    setSkillOverride(ctx.target, key, { formula: null, enabled: null, snippet: null, deleted: null });
     markChanged();
     renderRoute({ keepScroll: true });
   }
@@ -4605,7 +4729,7 @@
   function clearSkillEffectOrphans() {
     const ctx = selectedSkillForEffects();
     if (!ctx) return;
-    delete ctx.skill.effectOverrides;
+    delete ctx.target.effectOverrides;
     markChanged();
     renderRoute({ keepScroll: true });
   }
@@ -4620,6 +4744,29 @@
   function refreshSkillEffectsPanel() {
     hideFloatingHelp();
     const row = getSelectedRow();
+    if (row && !ui.skillEditMode && $('#skillDetail .play-settlement-panel')) {
+      const activeEl = document.activeElement;
+      const formulaKey = activeEl && activeEl.dataset ? activeEl.dataset.skillEffectFormula : '';
+      const snippetKey = activeEl && activeEl.dataset ? activeEl.dataset.skillEffectSnippet : '';
+      const selStart = activeEl && typeof activeEl.selectionStart === 'number' ? activeEl.selectionStart : null;
+      const selEnd = activeEl && typeof activeEl.selectionEnd === 'number' ? activeEl.selectionEnd : null;
+      refreshSkillDetailOnly();
+      if (formulaKey || snippetKey) {
+        const attr = formulaKey ? 'data-skill-effect-formula' : 'data-skill-effect-snippet';
+        const matchKey = formulaKey || snippetKey;
+        const target = $$(`[${attr}]`).find(el => el.getAttribute(attr) === matchKey);
+        if (target) {
+          target.focus();
+          if (selStart !== null && typeof target.setSelectionRange === 'function') {
+            try { target.setSelectionRange(selStart, selEnd ?? selStart); } catch (ignored) {}
+          }
+        }
+      }
+      const summary = $('#skillBonusSummary');
+      if (summary) summary.outerHTML = renderSkillBonusSummary(current);
+      refreshLive();
+      return;
+    }
     const panel = $('#skillEffectsPanel');
     if (row && panel) panel.outerHTML = renderSkillEffectsPanel(row);
     const summary = $('#skillBonusSummary');
@@ -4627,18 +4774,38 @@
     refreshLive();
   }
 
+  /** Format refs from FORMULA (name/value objects) or DICE_TOOLS (string keys) without undefined values. */
+  function formatEvaluatedRefs(refs, catalog, derived) {
+    if (!Array.isArray(refs) || !refs.length) return '';
+    const byKey = catalog && catalog.byKey ? catalog.byKey : null;
+    const entries = catalog && Array.isArray(catalog.entries) ? catalog.entries : [];
+    const referenceValues = derived && derived.referenceValues ? derived.referenceValues : {};
+    return refs.map(ref => {
+      if (typeof ref === 'string') {
+        const entry = (byKey && byKey[ref]) || entries.find(item => item && item.key === ref) || null;
+        const label = entry ? (entry.label || entry.name || ref) : ref;
+        const value = referenceValues[ref];
+        return `${label} ${typeof value === 'number' && Number.isFinite(value) ? fmt(value) : '—'}`;
+      }
+      if (ref && typeof ref === 'object') {
+        return `${ref.name != null ? ref.name : (ref.key || '')} ${fmt(ref.value)}`;
+      }
+      return String(ref);
+    }).join(' · ');
+  }
+
   /** Values a skill mentions, the formulas found in its text and the bonuses it may apply. */
   function renderSkillEffectsPanel(row) {
     if (!SKILL_TOOLS.resolveSkillEffects) return '';
     const editable = row.kind === 'skill';
-    const isGrant = row.kind === 'grant';
+    const bonusEditable = editable;
     const derived = computeCharacter(current);
     const catalog = FORMULA.buildCatalog(current);
     const resolved = resolveSkillEffectsFor(row.skill);
     const bonusRows = resolved.bonuses;
     const calcRows = resolved.calcs;
     const orphans = editable ? resolved.orphans : [];
-    if (!resolved.mentions.length && !bonusRows.length && !calcRows.length && !orphans.length) return '';
+    if (!resolved.mentions.length && !bonusRows.length && !calcRows.length && !orphans.length && !editable) return '';
     const applied = new Map(collectSkillBonusesFor().rows.map(item => [item.key, item]));
     const active = editable ? Boolean(skillEquipState(current, row.skill).active) : false;
     const masterOn = editable && row.skill.bonusEnabled !== false;
@@ -4657,22 +4824,27 @@
     const renderRow = (item, kind) => {
       const isBonus = kind === 'bonus';
       const isDeleted = item.deleted === true;
+      const isDice = !isBonus && Boolean(item.isDice) && Boolean(DICE_TOOLS.evaluateDiceExpression);
       const appliedRow = isBonus && !isDeleted && active && masterOn && item.enabled ? applied.get(item.key) : null;
       const entry = appliedRow ? skillBonusEntry(derived, appliedRow.path) : null;
-      const evaluated = !isDeleted && item.valid ? FORMULA.evaluateLiveFormula(item.formula, catalog, derived.referenceValues) : { ok: false, error: item.error || '' };
-      const value = isDeleted ? null : (entry ? num(entry.value) : (evaluated.ok ? evaluated.value : null));
+      const evaluated = !isDeleted && item.valid
+        ? (isDice ? DICE_TOOLS.evaluateDiceExpression(item.formula, catalog, FORMULA, derived.referenceValues) : FORMULA.evaluateLiveFormula(item.formula, catalog, derived.referenceValues))
+        : { ok: false, error: item.error || '' };
+      const value = isDeleted || isDice ? null : (entry ? num(entry.value) : (evaluated.ok ? evaluated.value : null));
+      const diceDisplay = !isDeleted && isDice && evaluated.ok ? (evaluated.display || item.formula) : '';
       const state = isDeleted ? 'deleted' : (item.valid ? item.origin : 'invalid');
-      const refs = !isDeleted && evaluated.ok ? evaluated.refs.map(ref => `${ref.name} ${fmt(ref.value)}`).join(' · ') : '';
+      const refs = !isDeleted && evaluated.ok && Array.isArray(evaluated.refs) ? formatEvaluatedRefs(evaluated.refs, catalog, derived) : '';
       const issue = isDeleted ? '' : (entry && entry.issues && entry.issues[0] ? entry.issues[0].message : (evaluated.ok ? '' : evaluated.error));
-      const resultText = isDeleted ? '—' : (value === null ? '—' : (isBonus ? `${item.targetLabel} ${signed(value)}` : `= ${fmt(value)}`));
+      const hasResult = isDice ? Boolean(diceDisplay) : value !== null;
+      const resultText = isDeleted ? '—' : (isDice ? (diceDisplay || '—') : (value === null ? '—' : (isBonus ? `${item.targetLabel} ${signed(value)}` : `= ${fmt(value)}`)));
       const controls = [];
       if (editable) {
         if (isDeleted) {
           controls.push(`<button type="button" class="btn-link" data-action="reset-skill-effect" data-key="${esc(item.key)}">${esc(uiLabel('UI-SK-RESTORE-AUTO', '恢复自动识别'))}</button>`);
         } else {
-          if (isBonus) controls.push(`<label class="skill-effect-switch"><input type="checkbox" data-skill-effect-enabled="${esc(item.key)}" ${item.enabled ? 'checked' : ''}><span>${esc(copyOr('AT-04', 0, '应用到角色'))}</span></label>`);
+          if (isBonus && bonusEditable) controls.push(`<label class="skill-effect-switch"><input type="checkbox" data-skill-effect-enabled="${esc(item.key)}" ${item.enabled ? 'checked' : ''}><span>${esc(copyOr('AT-04', 0, '应用到角色'))}</span></label>`);
           if (item.origin === 'manual') {
-            if (isBonus) controls.push(`<select class="select skill-effect-target" data-skill-effect-target="${esc(item.id)}" aria-label="加成目标">${(SKILL_TOOLS.bonusTargetOptions ? SKILL_TOOLS.bonusTargetOptions() : []).map(option => `<option value="${esc(option.target)}" ${option.target === item.target ? 'selected' : ''}>${esc(option.label)}</option>`).join('')}</select>`);
+            if (isBonus && bonusEditable) controls.push(`<select class="select skill-effect-target" data-skill-effect-target="${esc(item.id)}" aria-label="加成目标">${(SKILL_TOOLS.bonusTargetOptions ? SKILL_TOOLS.bonusTargetOptions() : []).map(option => `<option value="${esc(option.target)}" ${option.target === item.target ? 'selected' : ''}>${esc(option.label)}</option>`).join('')}</select>`);
             controls.push(`<button type="button" class="btn-link" data-action="remove-skill-effect" data-id="${esc(item.id)}">${esc(copyOr('AT-07', 0, '移除'))}</button>`);
           } else {
             controls.push(`<button type="button" class="btn-link" data-action="delete-skill-effect" data-key="${esc(item.key)}">${esc(uiLabel('UI-SK-DELETE-EFFECT', '删除'))}</button>`);
@@ -4680,9 +4852,11 @@
           }
         }
       }
-      const snippetPlaceholder = item.origin === 'manual' ? copyOr('AT-06', 0, '备注这行算式是什么') : copyOr('AT-16', 0, '识别到的效果文本');
+      const customSnippet = item.origin === 'manual' ? (item.snippet || '') : (item.snippet && item.snippet !== item.autoSnippet ? item.snippet : '');
+      const snippetPlaceholder = item.origin === 'manual' ? copyOr('AT-06', 0, '备注这行算式是什么') : '自定义缩略描述（如：直击伤害、击退等级）';
+      const snippetValue = customSnippet || item.contextLabel || item.snippet || '';
       const snippetCell = editable && !isDeleted
-        ? `<input class="input skill-effect-snippet-input" type="text" maxlength="${item.origin === 'manual' ? 40 : 200}" autocomplete="off" data-skill-effect-snippet="${esc(item.key)}" value="${esc(item.snippet || '')}" placeholder="${esc(snippetPlaceholder)}" aria-label="${esc(snippetPlaceholder)}">`
+        ? `<input class="input skill-effect-snippet-input" type="text" maxlength="${item.origin === 'manual' ? 40 : 200}" autocomplete="off" data-skill-effect-snippet="${esc(item.key)}" value="${esc(snippetValue)}" placeholder="${esc(snippetPlaceholder)}" aria-label="${esc(snippetPlaceholder)}">`
         : `<span class="skill-effect-snippet${isDeleted ? ' is-deleted' : ''}">${esc(item.snippet ? '「' + item.snippet + '」' : '')}</span>`;
       const formulaCell = isDeleted ? ''
         : editable
@@ -4690,7 +4864,7 @@
         : `<code class="skill-effect-formula is-readonly">${esc(item.formula)}</code>`;
       return `<div class="skill-effect-row is-${kind}${isBonus && !isDeleted ? (item.enabled ? ' is-on' : ' is-off') : ''}${item.valid || isDeleted ? '' : ' is-invalid'}${isDeleted ? ' is-deleted' : ''}">
         <div class="skill-effect-source"><span class="skill-effect-field">${esc(item.fieldLabel || stateLabels.manual)}</span>${snippetCell}</div>
-        ${isDeleted ? '' : `<div class="skill-effect-main">${formulaCell}<span class="skill-effect-result ${value === null ? 'is-empty' : ''}">${esc(resultText)}</span></div>`}
+        ${isDeleted ? '' : `<div class="skill-effect-main">${formulaCell}<span class="skill-effect-result ${hasResult ? '' : 'is-empty'}">${esc(resultText)}</span></div>`}
         <div class="skill-effect-meta">
           <span class="skill-effect-state state-${esc(state)}">${esc(stateLabels[state] || state)}</span>
           ${!isDeleted && isBonus && item.reasons.length ? `<span class="skill-effect-reason">${esc(copyOr('AT-03', 0, '未自动生效：'))}${esc(item.reasons.join('、'))}</span>` : ''}
@@ -4702,15 +4876,14 @@
     };
     const notes = [];
     const pushNote = text => { if (text) notes.push(text); };
-    if (editable && bonusRows.length && !active) pushNote(copyOr('AT-09', 0, '这项技能当前没有生效（未装配或非本职），属性加成不会应用。'));
-    if (editable && bonusRows.length && !masterOn) pushNote(copyOr('AT-10', 0, '已关闭这项技能的属性加成；记录保留，重新打开后恢复。'));
-    if (isGrant) pushNote(copyOr('AT-11', 0, '额外法术只显示数值与算式，不自动应用属性加成。'));
+    if (bonusEditable && bonusRows.length && !active) pushNote(copyOr('AT-09', 0, '这项技能当前没有生效（未装配或非本职），属性加成不会应用。'));
+    if (bonusEditable && bonusRows.length && !masterOn) pushNote(copyOr('AT-10', 0, '已关闭这项技能的属性加成；记录保留，重新打开后恢复。'));
     const orphanHtml = orphans.length
       ? `<div class="skill-effects-orphans">${icon('info')}<span>${esc(copyOr('AT-05', 0, '有 {数量} 条已保存的算式修改在原文中找不到对应片段。', { 数量: orphans.length }))}</span><button type="button" class="btn-link" data-action="clear-skill-effect-orphans">${esc(copyOr('AT-05', 1, '清除这些修改'))}</button></div>` : '';
     const actions = editable ? `<div class="skill-effects-actions">
         <button type="button" class="btn btn-ghost btn-sm" data-action="add-skill-calc">${icon('plus')}${esc(uiLabel('UI-SK-ADD-CALC', '添加算式'))}</button>
-        <button type="button" class="btn btn-ghost btn-sm" data-action="add-skill-bonus">${icon('plus')}${esc(uiLabel('UI-SK-ADD-BONUS', '添加属性加成'))}</button>
-        ${bonusRows.length ? `<label class="skill-effect-switch is-master">${helpDetails('BN-01', { className: 'ui-help-inline', title: '查看属性加成说明' })}<input type="checkbox" data-skill-bonus-master="true" ${masterOn ? 'checked' : ''}><span>${esc(uiLabel('UI-SK-AUTO-APPLY-BONUS', '自动应用属性加成'))}</span></label>` : ''}
+        ${bonusEditable ? `<button type="button" class="btn btn-ghost btn-sm" data-action="add-skill-bonus">${icon('plus')}${esc(uiLabel('UI-SK-ADD-BONUS', '添加属性加成'))}</button>` : ''}
+        ${bonusEditable && bonusRows.length ? `<label class="skill-effect-switch is-master">${helpDetails('BN-01', { className: 'ui-help-inline', title: '查看属性加成说明' })}<input type="checkbox" data-skill-bonus-master="true" ${masterOn ? 'checked' : ''}><span>${esc(uiLabel('UI-SK-AUTO-APPLY-BONUS', '自动应用属性加成'))}</span></label>` : ''}
       </div>` : '';
     const bonusHtml = bonusRows.map(item => renderRow(item, 'bonus')).join('');
     const calcHtml = calcRows.map(item => renderRow(item, 'calc')).join('');
@@ -4878,10 +5051,13 @@
       const skill = current.skills.find(s => s.id === state.skillId);
       ui.skillParse = null;
       if (dialog && dialog.open) dialog.close('saved');
-      if (!skill) { renderRoute({ keepScroll: true }); return; }
-      if (!skill) { renderRoute({ keepScroll: true }); return; }
+      if (!skill) {
+        renderRoute({ keepScroll: true });
+        return;
+      }
       skill.name = name;
       skill.fields = fields;
+      ui.skillsTab = 'list';
       if (ui.mobilePane) ui.mobilePane.skills = 'detail';
       markChanged();
       const orphansAfter = resolveSkillEffectsFor(skill).orphans.length;
@@ -4909,7 +5085,7 @@
   // Skill search workbench
   // ------------------------------------------------------------------------
 
-  /** One searchable skill library: ordinary character skills + every spell granted by the base, core or a marker. */
+  /** One searchable skill library: every character.skills entry, with sparse grantedBy ownership resolved. */
   function getUnifiedSpellRows(c = current) {
     const bonusBySkill = new Map();
     collectSkillBonusesFor(c).rows.forEach(row => {
@@ -4917,42 +5093,40 @@
       list.push(row);
       bonusBySkill.set(row.skillId, list);
     });
-    const normal = c.skills.map((skill, index) => ({
-      kind: 'skill',
-      id: skill.id,
-      skill,
-      path: `skills.${index}`,
-      order: index,
-      active: Boolean(skillEquipState(c, skill).active),
-      favorite: skill.favorite === true,
-      tags: skillTags(skill),
-      haystack: skillSearchText(skill),
-      bonusRows: bonusBySkill.get(skill.id) || [],
-    }));
-    const grants = allGrantedSpellEntries(c).map((entry, index) => {
-      const view = grantedSpellView(entry.grant);
-      const virtual = { name: view.name, professionCode: 'mofa', fields: view.fields, notes: entry.grant.notes || '', favorite: entry.grant.favorite === true };
+    return c.skills.map((skill, index) => {
+      const owner = grantedSkillOwner(c, skill);
       return {
-        kind: 'grant',
-        id: entry.grant.id,
-        entry,
-        view,
-        skill: virtual,
-        path: entry.path,
-        order: normal.length + index,
-        active: entry.ownerActive && entry.grant.equipped !== false,
-        favorite: entry.grant.favorite === true,
-        tags: MAGIC_TOOLS.spellTags(virtual),
-        haystack: [skillSearchText(virtual), entry.ownerName, '法术基盘 额外法术'].join('\n').toLowerCase(),
+        kind: 'skill',
+        id: skill.id,
+        skill,
+        owner,
+        isGrant: Boolean(owner),
+        path: `skills.${index}`,
+        order: index,
+        active: owner ? (owner.ownerActive && skill.equipped !== false) : Boolean(skillEquipState(c, skill).active),
+        ownerActive: owner ? owner.ownerActive : true,
+        favorite: skill.favorite === true,
+        tags: skillTags(skill),
+        bonusRows: bonusBySkill.get(skill.id) || [],
+        haystack: [skillSearchText(skill), owner ? owner.ownerName : ''].join('\n').toLowerCase(),
       };
     });
-    return normal.concat(grants);
   }
 
   function allTagCounts(c = current) {
     const map = new Map();
     getUnifiedSpellRows(c).forEach(row => row.tags.forEach(tag => map.set(tag, (map.get(tag) || 0) + 1)));
     return Array.from(map.entries()).sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0], 'zh-CN'));
+  }
+
+  /** 排序层级：已装载且置顶的标志物法术 > 普通已装配技能 > 未置顶标志物 > 备选技能 > 未装载不可用。 */
+  function skillSortTier(row) {
+    if (!row) return 4;
+    if (row.owner) {
+      if (!row.owner.ownerActive) return 4;
+      return row.skill.equipped !== false ? 0 : 2;
+    }
+    return row.active ? 1 : 3;
   }
 
   function getVisibleSkills() {
@@ -4964,7 +5138,7 @@
       if (!terms.length) return true;
       return terms.every(term => row.haystack.includes(term));
     });
-    visible.sort((a, b) => Number(b.active) - Number(a.active)
+    visible.sort((a, b) => skillSortTier(a) - skillSortTier(b)
       || Number(b.favorite) - Number(a.favorite) || a.order - b.order);
     return visible;
   }
@@ -5034,33 +5208,47 @@
       return `<div class="skill-empty-list"><strong>${esc(uiCopy('PG-06'))}</strong><div><button type="button" class="btn btn-soft btn-sm" data-action="reset-skill-search">${esc(uiLabel('UI-SK-CLEAR-FILTER', '清除搜索与筛选'))}</button></div></div>`;
     }
     const terms = searchTerms(ui.skillQuery);
+    const tierLabels = { 0: '标志物法术', 1: '已装配', 2: '未置顶标志物', 3: '备选 / 未装配', 4: '未装载（不可用）' };
+    const tierCounts = new Map();
+    visible.forEach(row => { const tier = skillSortTier(row); tierCounts.set(tier, (tierCounts.get(tier) || 0) + 1); });
+    const showGroups = !terms.length && (ui.skillFilter || 'all') === 'all' && tierCounts.size >= 2;
+    let lastTier = null;
     return visible.map(row => {
       const skill = row.skill;
-      const isGrant = row.kind === 'grant';
+      const owner = row.owner;
+      const isGrant = Boolean(owner);
       const def = getSkillProfession(skill.professionCode);
       const name = String(skill.name || '').trim() || (isGrant ? '未命名标志物法术' : '未命名技能');
-      const tags = row.tags.slice(0, 4);
-      const preview = isGrant ? String((row.view.fields && row.view.fields['效果']) || '').trim() : skillPreviewText(skill).trim();
-      const originNote = isGrant ? `${uiCopy('DT-01', 0, { 来源名: row.entry.ownerName })}${row.entry.ownerActive ? '' : ' · 所属标志物未装载'}` : '';
-      const rawSnippet = originNote ? `${originNote}${preview ? ' · ' + preview : ''}` : (preview || skill.notes.trim() || (tags.length ? '标签：' + tags.join('、') : '尚未填写效果与备注'));
-      const snippet = makeSnippet(rawSnippet, terms);
-      const state = isGrant ? { toggle: true, active: row.active } : skillEquipState(current, skill);
+      const tags = row.tags.slice(0, 3);
+      const preview = skillPreviewText(skill).trim();
+      const originNote = owner ? `${uiCopy('DT-01', 0, { 来源名: owner.ownerName })}${owner.ownerActive ? '' : ' · 所属标志物未装载'}` : '';
+      const brief = preview || String(skill.notes || '').trim() || (tags.length ? '特征：' + tags.join('、') : '尚未填写效果与备注');
+      const rawSnippet = preview || String(skill.notes || '').trim() || (tags.length ? '特征：' + tags.join('、') : '尚未填写效果与备注');
+      const snippet = makeSnippet(rawSnippet, terms, 32);
+      const state = skillEquipState(current, skill);
       let side = '';
-      if (isGrant && !row.entry.ownerActive) {
+      if (owner && !owner.ownerActive) {
         side = `<div class="skill-list-item-side"><span class="skill-state-tag state-unloaded" title="${esc(copyLine('DT-02', 0))}">未装载</span></div>`;
-      } else if (isGrant) {
+      } else if (owner) {
         side = `<div class="skill-list-item-side"><button type="button" class="skill-equip-toggle grant ${row.active ? 'on' : ''}" data-action="toggle-grant-equipped" data-id="${esc(row.id)}" aria-pressed="${row.active}" title="${esc(row.active ? copyLine('DT-02', 1) : copyLine('DT-02', 2))}">${row.active ? icon('check') + esc(uiLabel('UI-SK-PINNED', '已置顶')) : esc(uiLabel('UI-SK-PIN', '置顶'))}</button></div>`;
       } else if (state.toggle) {
         side = `<div class="skill-list-item-side"><button type="button" class="skill-equip-toggle ${state.active ? 'on' : ''}" data-action="toggle-skill-equipped" data-id="${esc(skill.id)}" aria-pressed="${state.active}" title="${esc(uiCopy('DT-03', state.active ? 0 : 1))}">${state.active ? icon('check') + esc(uiLabel('UI-SK-EQUIPPED', '已装配')) : esc(uiLabel('UI-SK-EQUIP', '装配'))}</button></div>`;
       } else if (state.label && (state.key === 'nonclass' || state.key === 'exclusive' || state.key === 'legacy')) {
         side = `<div class="skill-list-item-side"><span class="skill-state-tag state-${state.key}">${esc(state.label)}</span></div>`;
       }
-      const standby = isGrant ? !row.entry.ownerActive : (state.toggle && !state.active);
-      return `<div class="skill-list-item ${row.id === ui.selectedSkillId ? 'active' : ''} ${standby ? 'is-standby' : ''} ${isGrant ? 'is-granted ' + (row.entry.ownerActive ? 'grant-available' : 'grant-unloaded') : ''} ${side ? 'has-side' : ''}">
-        <button type="button" class="skill-list-item-main" data-action="select-skill" data-id="${esc(row.id)}" aria-pressed="${row.id === ui.selectedSkillId}">
-          <div class="skill-item-head"><span class="skill-item-name ${!String(skill.name || '').trim() ? 'untitled' : ''}">${highlight(name, terms)}</span>${def ? `<span class="skill-item-type">${esc(def.skillType)}</span>` : ''}${isGrant ? `<span class="skill-item-granted" title="${esc(uiCopy('DT-04'))}">${icon('bookmark')}${row.entry.ownerKind === 'base' ? '底板' : row.entry.ownerKind === 'core' ? '核心' : '标志物'}</span>` : ''}${row.bonusRows && row.bonusRows.length ? `<span class="skill-item-bonus" title="${esc('属性加成：' + row.bonusRows.map(item => item.targetLabel).join('、'))}">${icon('spark')}加成</span>` : ''}${skill.favorite ? `<span class="skill-item-star" title="已收藏">${icon('star')}</span>` : ''}</div>
-          ${tags.length ? `<div class="skill-item-tags">${tags.map(tag => `<span class="skill-item-tag">${highlight(tag, terms)}</span>`).join('')}</div>` : ''}
-          <div class="skill-item-snippet">${highlight(snippet, terms)}</div>
+      const standby = owner ? !owner.ownerActive : (state.toggle && !state.active);
+      const tier = skillSortTier(row);
+      const sep = showGroups && tier !== lastTier
+        ? `<div class="skill-group-sep"><span>${esc(tierLabels[tier] || '')}</span><em>${tierCounts.get(tier) || 0}</em></div>`
+        : '';
+      lastTier = tier;
+      const subHtml = terms.length
+        ? `<span class="skill-item-brief">${highlight(snippet, terms)}</span>`
+        : `${tags.map(tag => `<span class="skill-item-tag">${esc(tag)}</span>`).join('')}<span class="skill-item-brief">${esc(brief)}</span>`;
+      return `${sep}<div class="skill-list-item ${row.id === ui.selectedSkillId ? 'active' : ''} ${standby ? 'is-standby' : ''} ${isGrant ? 'is-granted ' + (owner.ownerActive ? 'grant-available' : 'grant-unloaded') : ''} ${side ? 'has-side' : ''}">
+        <button type="button" class="skill-list-item-main" data-action="select-skill" data-id="${esc(row.id)}" aria-pressed="${row.id === ui.selectedSkillId}"${originNote ? ` title="${esc(originNote)}"` : ''}>
+          <div class="skill-item-head"><span class="skill-item-name ${!String(skill.name || '').trim() ? 'untitled' : ''}" title="${esc(name)}">${highlight(name, terms)}</span>${def && !isGrant ? `<span class="skill-item-type">${esc(def.skillType)}</span>` : ''}${isGrant ? `<span class="skill-item-granted" title="${esc(uiCopy('DT-04'))}">${icon('bookmark')}${owner.kind === 'base' ? '底板' : owner.kind === 'core' ? '核心' : '标志物'}</span>` : ''}${row.bonusRows && row.bonusRows.length ? `<span class="skill-item-bonus" title="${esc('属性加成：' + row.bonusRows.map(item => item.targetLabel).join('、'))}">${icon('spark')}加成</span>` : ''}${skill.favorite ? `<span class="skill-item-star" title="已收藏">${icon('star')}</span>` : ''}</div>
+          <div class="skill-item-sub">${subHtml}</div>
         </button>
         ${side}
       </div>`;
@@ -5086,69 +5274,467 @@
   }
 
   function renderStructuredSkillFields(skill, index, def, options = {}) {
-    const parts = [];
-    let meta = [];
+    const tags = [];
+    const meta = [];
+    const body = [];
     const basePath = options.basePath || `skills.${index}`;
     const idPrefix = options.idPrefix || `skillField_${index}`;
     const placeholders = skillCopyPlaceholders(def);
     const placeholderFor = field => Object.prototype.hasOwnProperty.call(placeholders, field.label || field.key) ? placeholders[field.label || field.key] : (field.placeholder || '');
-    const flushMeta = () => {
-      if (!meta.length) return;
-      parts.push(`<div class="skill-meta-grid">${meta.join('')}</div>`);
-      meta = [];
-    };
     def.fields.forEach((field, fieldIndex) => {
       const value = String((skill.fields && skill.fields[field.key]) ?? '');
       const bind = `${basePath}.fields.${field.key}`;
       const id = `${idPrefix}_${fieldIndex}`;
+      if (field.role === 'tags') {
+        tags.push(`<div class="field skill-tags-field skill-structured-field skill-field-tags"><label class="field-label" for="${id}">${esc(field.label || field.key)} <span class="muted" style="font-weight:500">${esc(uiCopy('FL-01'))}</span></label><input id="${id}" class="input" type="text" data-bind="${esc(bind)}" value="${esc(value)}" placeholder="${esc(placeholderFor(field))}" autocomplete="off"></div>`);
+        return;
+      }
       if (field.role === 'meta' || field.role === 'badge') {
         meta.push(`<div class="skill-structured-field skill-field-${field.role}"><label for="${id}">${esc(field.label || field.key)}</label><input id="${id}" class="input" type="text" data-bind="${esc(bind)}" value="${esc(value)}" placeholder="${esc(placeholderFor(field))}" autocomplete="off"></div>`);
         return;
       }
-      flushMeta();
-      if (field.role === 'tags') {
-        parts.push(`<div class="field skill-tags-field skill-structured-field skill-field-tags"><label class="field-label" for="${id}">${esc(field.label || field.key)} <span class="muted" style="font-weight:500">${esc(uiCopy('FL-01'))}</span></label><input id="${id}" class="input" type="text" data-bind="${esc(bind)}" value="${esc(value)}" placeholder="${esc(placeholderFor(field))}" autocomplete="off"></div>`);
-        return;
-      }
       const hint = skillFieldHint(field.role);
-      parts.push(`<div class="field skill-structured-field skill-field-${field.role}"><div class="skill-field-head"><label for="${id}">${esc(field.label || field.key)}</label>${hint ? `<span>${esc(hint)}</span>` : ''}</div><textarea id="${id}" class="textarea textarea-auto skill-field-${field.role}-input" data-bind="${esc(bind)}" placeholder="${esc(placeholderFor(field))}">${esc(value)}</textarea></div>`);
+      body.push(`<div class="field skill-structured-field skill-field-${field.role}"><div class="skill-field-head"><label for="${id}">${esc(field.label || field.key)}</label>${hint ? `<span>${esc(hint)}</span>` : ''}</div><textarea id="${id}" class="textarea textarea-auto skill-field-${field.role}-input" data-bind="${esc(bind)}" placeholder="${esc(placeholderFor(field))}">${esc(value)}</textarea></div>`);
     });
-    flushMeta();
+    const parts = [];
+    if (tags.length) parts.push(...tags);
+    if (meta.length) parts.push(`<div class="skill-meta-grid">${meta.join('')}</div>`);
+    parts.push(...body);
     return parts.join('');
   }
 
-  /** Detail/editor for a spell granted by the base, core marker or an ordinary marker. It lives in the same list as ordinary skills. */
-  function renderGrantSkillDetail(row) {
-    const { entry, view, path } = row;
-    const grant = entry.grant;
-    const official = grant.source === 'official';
-    const terms = searchTerms(ui.skillQuery);
-    const ownerInactive = !entry.ownerActive;
-    const ownerLabel = entry.ownerKind === 'base' ? '法术基盘底板附赠法术' : entry.ownerKind === 'core' ? '核心标志物给予的法术' : '普通标志物给予的法术';
-    const safePath = path.replace(/[^A-Za-z0-9_]/g, '_');
-    return `<div class="skill-detail-inner grant-skill-detail ${ownerInactive ? 'is-unavailable' : ''}">
-      <div class="skill-detail-top"><div><div class="eyebrow">SPELL BASE GRANT · ${esc(ownerLabel)}</div><div class="grant-detail-source">${icon('bookmark')}<span>${esc(uiCopy('DT-01', 0, { 来源名: entry.ownerName }))}${ownerInactive ? ` · <b class="unavailable">${esc(copyLine('DT-02', 0))}</b>` : row.active ? ' · <b class="pinned">已置顶</b>' : ` · <b>${esc(copyLine('DT-06', 0))}</b>`}</span></div></div><div class="skill-detail-tools"><button type="button" class="fav-toggle ${grant.favorite ? 'active' : ''}" data-action="toggle-favorite" aria-pressed="${grant.favorite}">${icon('star')}${grant.favorite ? esc(uiLabel('UI-SK-FAVORITED', '已收藏')) : esc(uiLabel('UI-SK-FAVORITE', '收藏'))}</button>${terms.length ? helpDetails('PG-09', { className: 'ui-help-inline', title: '查看搜索高亮说明' }) : ''}</div></div>
-      ${ownerInactive ? `<div class="grant-unavailable-banner" role="status">${icon('info')}<div><strong>${esc(uiCopy('DT-05').split('\n').join('').replace('{来源名}', entry.ownerName))}</strong></div></div>` : ''}
-      ${official ? `<input class="skill-title-input marker-readonly-title" type="text" value="${esc(view.name || '未命名法术')}" readonly aria-label="官方链接法术名称（只读）">` : `<input class="skill-title-input" type="text" data-bind="${esc(path)}.name" data-marker-rerender="true" value="${esc(grant.name || '')}" placeholder="${esc(uiCopy('DT-07', 0))}" aria-label="法术名称" autocomplete="off" maxlength="100">`}
-      <div class="skill-type-row"><span class="skill-type-badge">魔法师 · 魔法 · ${official ? '官方链接' : '自填 / 解析'}</span><span class="skill-type-note">${esc(official ? uiCopy('DT-07', 1) : uiCopy('DT-07', 2))}</span></div>
-      ${official && view.linkBroken ? `<div class="marker-link-warning">${icon('info')}<span>${esc(uiCopy('DT-07', 3))}</span></div>` : ''}
-      ${official
-        ? `<div class="grant-readonly-toolbar"><span>${icon('info')}${esc(uiCopy('DT-08', 0))}</span><button type="button" class="btn btn-ghost btn-sm" data-action="unlink-marker-grant" data-path="${esc(path)}">${icon('edit')}${esc(uiLabel('UI-SK-UNLINK', '转为自填副本'))}</button></div>${renderReadOnlyMageGrant(view.fields)}`
-        : `<div class="skill-fields skill-structured-fields marker-grant-fields">${renderStructuredSkillFields(row.skill, 0, mageSkillDef(), { basePath: path, idPrefix: 'grantField_' + safePath })}</div>`}
-      <div class="skill-fields skill-structured-fields grant-notes-wrap"><div class="field skill-structured-field skill-personal-notes"><div class="skill-field-head"><label for="grantNotes_${esc(safePath)}">个人备注</label><span>${esc(uiCopy('DT-08', 1))}</span></div><textarea id="grantNotes_${esc(safePath)}" class="textarea textarea-auto skill-notes-input" data-bind="${esc(path)}.notes" placeholder="${esc(uiCopy('DT-08', 2))}">${esc(grant.notes || '')}</textarea></div></div>
-      ${renderSkillEffectsPanel(row)}
-      ${renderGrantEffectsForSpell(row)}
-      ${row.entry.ownerActive ? renderGrantEnhancementReminders({ name: view.name, fields: view.fields }) : ''}
-      <div class="skill-detail-foot">
-        <span class="skill-foot-note">${icon('check')}${esc(uiCopy('DT-08', 3))}</span>
-        <div class="skill-detail-actions"><button type="button" class="btn btn-ghost btn-sm" data-action="copy-skill">${icon('copy')}复制法术</button><button type="button" class="btn btn-danger btn-sm" data-action="delete-marker-grant" data-path="${esc(path)}">${icon('trash')}${official ? '解除链接并移除' : '移除这条额外法术'}</button></div>
-      </div>
+  function resetSkillDetailViewState() {
+    ui.skillEditMode = false;
+    ui.skillFormulaEditorOpen = false;
+    ui.skillShowMutedLinkages = false;
+    ui.lastDiceRoll = null;
+  }
+
+  function renderSkillEditBanner() {
+    return `<div class="skill-edit-banner" role="status">${icon('edit')}<div><strong>编辑模式</strong><span>可修改名称、栏目与联动目标；修改会即时保存。</span></div><button type="button" class="btn btn-primary btn-sm" data-action="toggle-skill-edit">${icon('check')}完成编辑</button></div>`;
+  }
+
+  function collectSkillLinkagesForRow(row, derived, catalog) {
+    const empty = { specific: [], global: [], grant: [], activeCount: 0, mutedCount: 0 };
+    if (!row || !LINKAGE_TOOLS.collectSkillLinkages) return empty;
+    const skill = row.skill || {};
+    try {
+      return LINKAGE_TOOLS.collectSkillLinkages(current, skill, {
+        autoFeatureGroups: getAutoFeatureGroups(current),
+        magicTools: MAGIC_TOOLS,
+        diceTools: DICE_TOOLS,
+        formulaTools: FORMULA,
+        catalog,
+        values: derived.referenceValues,
+        linkageSummaries: current.linkageSummaries || null,
+        mutedIds: Array.isArray(skill.mutedLinkages) ? skill.mutedLinkages : [],
+      }) || empty;
+    } catch (error) {
+      return empty;
+    }
+  }
+
+  function renderPlayRollResultHtml(rollKey) {
+    const roll = ui.lastDiceRoll;
+    if (!roll || roll.key !== rollKey) return '';
+    const breakdown = (Array.isArray(roll.breakdown) ? roll.breakdown : []).map(part => {
+      const samples = Array.isArray(part.sampleRolls) ? part.sampleRolls : [];
+      const sampleText = samples.length ? samples.join('、') : '—';
+      const omitted = part.count > samples.length ? ` 等 ${part.count} 个` : '';
+      return `<span class="play-roll-die">${esc(part.label || (part.count + 'd' + part.sides))}：${esc(sampleText)}${esc(omitted)} = ${part.sign < 0 ? '−' : '+'}${esc(fmt(Math.abs(num(part.sum))))}</span>`;
+    }).join('');
+    return `<div class="play-roll-result" data-roll-result="${esc(rollKey)}">
+      <strong class="play-roll-total">${esc(fmt(num(roll.total)))}</strong>
+      <span class="play-roll-breakdown">${breakdown || '<span class="play-roll-die">固定数值，无骰面</span>'}</span>
+      <button type="button" class="btn btn-soft btn-sm" data-action="roll-skill-dice" data-roll-key="${esc(roll.key)}" data-roll-expr="${esc(roll.expr)}" data-roll-label="${esc(roll.label || '')}">重掷</button>
+      <button type="button" class="btn btn-ghost btn-sm" data-action="copy-roll-result">复制结果</button>
     </div>`;
+  }
+
+  function renderAnnotatedEffectText(text, fieldKey, calcRows, derived, catalog, searchTermsList, offsetShift = 0) {
+    const raw = String(text ?? '');
+    if (!raw) return '';
+    const shift = Number.isFinite(Number(offsetShift)) ? Math.max(0, Math.floor(Number(offsetShift))) : 0;
+    const ranges = (Array.isArray(calcRows) ? calcRows : []).filter(item => {
+      if (!item || item.deleted || item.fieldKey !== fieldKey) return false;
+      const start = Number(item.start) - shift;
+      const end = Number(item.end) - shift;
+      return Number.isFinite(start) && Number.isFinite(end) && start >= 0 && end > start && end <= raw.length;
+    }).map(item => ({ item, start: Math.floor(Number(item.start) - shift), end: Math.floor(Number(item.end) - shift) })).sort((left, right) => left.start - right.start);
+    if (!ranges.length) return highlight(raw, searchTermsList);
+    let out = '';
+    let cursor = 0;
+    ranges.forEach(range => {
+      if (range.start < cursor) return;
+      out += highlight(raw.slice(cursor, range.start), searchTermsList);
+      const item = range.item;
+      let valueText = item.formula;
+      if (item.isDice && DICE_TOOLS.evaluateDiceExpression) {
+        const evaluated = DICE_TOOLS.evaluateDiceExpression(item.formula, catalog, FORMULA, derived.referenceValues);
+        if (evaluated && evaluated.ok) valueText = evaluated.display || item.formula;
+      } else if (FORMULA.evaluateLiveFormula) {
+        const evaluated = FORMULA.evaluateLiveFormula(item.formula, catalog, derived.referenceValues);
+        if (evaluated && evaluated.ok) valueText = fmt(evaluated.value);
+      }
+      const original = raw.slice(range.start, range.end);
+      const tip = `${item.contextLabel || item.fieldLabel || '算式'}：${item.formula}`;
+      out += `<span class="play-inline-expr" title="${esc(tip)}">${esc(original)} <b class="play-inline-val">→ ${esc(valueText)}</b></span>`;
+      cursor = range.end;
+    });
+    out += highlight(raw.slice(cursor), searchTermsList);
+    return out;
+  }
+
+  function renderSkillPlayCalcRow(item, derived, catalog) {
+    if (!item || item.deleted) return '';
+    const hasCustomLabel = item.origin === 'manual' || (item.snippet && item.snippet !== item.autoSnippet);
+    const label = (hasCustomLabel ? item.snippet : (item.contextLabel || item.snippet || item.fieldLabel || '算式')) || '算式';
+    const original = item.autoFormula || item.autoSnippet || item.fieldLabel || item.formula;
+    if (item.isDice) {
+      if (!DICE_TOOLS.evaluateDiceExpression) return '';
+      const evaluated = DICE_TOOLS.evaluateDiceExpression(item.formula, catalog, FORMULA, derived.referenceValues);
+      if (!evaluated || !evaluated.ok) {
+        return `<div class="play-calc-row is-invalid"><div class="play-calc-head"><span class="play-calc-label">${esc(label)}</span><code class="play-calc-formula">${esc(original)}</code></div><div class="play-calc-result-wrap"><span class="play-calc-error">${esc((evaluated && evaluated.error) || '无法计算')}</span></div></div>`;
+      }
+      const display = evaluated.display || item.formula;
+      const command = evaluated.command || `.r ${String(display).replace(/\s+/g, '')}`;
+      const notes = Array.isArray(evaluated.roundedNote) ? evaluated.roundedNote : (Array.isArray(evaluated.rawNotes) ? evaluated.rawNotes : []);
+      const titleParts = [];
+      if (notes.length) titleParts.push(notes.join('；'));
+      if (Number.isFinite(evaluated.expected)) titleParts.push(`期望约 ${fmt(evaluated.expected)} · 范围 ${fmt(evaluated.min)}~${fmt(evaluated.max)}`);
+      const rollKey = `calc:${item.key}`;
+      return `<div class="play-calc-row is-dice" data-calc-key="${esc(rollKey)}">
+        <div class="play-calc-head">
+          <span class="play-calc-label">${esc(label)}</span>
+          <code class="play-calc-formula">${esc(original)}</code>
+        </div>
+        <div class="play-calc-result-wrap">
+          <strong class="play-calc-result" title="${esc(titleParts.join(' · '))}">${esc(display)}</strong>
+          <div class="play-calc-actions">
+            <button type="button" class="btn btn-soft btn-sm" data-action="copy-dice-command" data-command="${esc(command)}">复制 .r</button>
+            <button type="button" class="btn btn-ghost btn-sm" data-action="roll-skill-dice" data-roll-key="${esc(rollKey)}" data-roll-expr="${esc(item.formula)}" data-roll-label="${esc(label)}">掷骰</button>
+          </div>
+        </div>
+        ${renderPlayRollResultHtml(rollKey)}
+      </div>`;
+    }
+    const evaluated = FORMULA.evaluateLiveFormula(item.formula, catalog, derived.referenceValues);
+    const refs = evaluated && evaluated.ok ? (evaluated.refs || []).map(ref => `${ref.name} ${fmt(ref.value)}`).join(' · ') : '';
+    return `<div class="play-calc-row is-formula" data-calc-key="calc:${esc(item.key)}">
+      <div class="play-calc-head">
+        <span class="play-calc-label">${esc(label)}</span>
+        <code class="play-calc-formula">${esc(original)}</code>
+      </div>
+      <div class="play-calc-result-wrap">
+        <strong class="play-calc-result">${evaluated && evaluated.ok ? `= ${esc(fmt(evaluated.value))}` : '—'}</strong>
+        ${refs ? `<span class="play-calc-refs">${esc(refs)}</span>` : ''}
+      </div>
+      ${evaluated && !evaluated.ok ? `<span class="play-calc-error">${esc(evaluated.error || '无法计算')}</span>` : ''}
+    </div>`;
+  }
+
+  function renderLinkageExpressionHtml(item, expression, index, derived, catalog) {
+    if (!expression) return '';
+    const rawFormula = String(expression.formula || String(expression.command || '').replace(/^\.r\s*/i, '')).trim();
+    if (!rawFormula) return '';
+    const evaluated = DICE_TOOLS.evaluateDiceExpression
+      ? DICE_TOOLS.evaluateDiceExpression(rawFormula, catalog, FORMULA, derived.referenceValues)
+      : { ok: false, error: '骰子模块未加载' };
+    const display = evaluated && evaluated.ok ? (evaluated.display || rawFormula) : (expression.display || rawFormula);
+    const command = evaluated && evaluated.ok && evaluated.command ? evaluated.command : (expression.command || `.r ${String(display).replace(/\s+/g, '')}`);
+    const isDice = Boolean((evaluated && evaluated.ok && evaluated.hasDice) || expression.isDice || expression.hasDice);
+    const label = expression.contextLabel || item.ownerName || item.sourceBadge || '联动算式';
+    const rollKey = `linkage:${item.id}:${index}`;
+    const notes = evaluated && evaluated.ok && Array.isArray(evaluated.roundedNote) ? evaluated.roundedNote : [];
+    const titleParts = [];
+    if (notes.length) titleParts.push(notes.join('；'));
+    if (evaluated && evaluated.ok && Number.isFinite(evaluated.expected)) titleParts.push(`期望约 ${fmt(evaluated.expected)} · 范围 ${fmt(evaluated.min)}~${fmt(evaluated.max)}`);
+    return `<div class="play-calc-row linkage-calc-row" data-calc-key="${esc(rollKey)}">
+      <div class="play-calc-head">
+        <span class="play-calc-label">${esc(label)}</span>
+        <code class="play-calc-formula">${esc(expression.snippet || rawFormula)}</code>
+      </div>
+      <div class="play-calc-result-wrap">
+        <strong class="play-calc-result" title="${esc(titleParts.join(' · '))}">${esc(isDice ? display : `= ${display}`)}</strong>
+        ${isDice ? `<div class="play-calc-actions">
+          <button type="button" class="btn btn-soft btn-sm" data-action="copy-dice-command" data-command="${esc(command)}">复制 .r</button>
+          <button type="button" class="btn btn-ghost btn-sm" data-action="roll-skill-dice" data-roll-key="${esc(rollKey)}" data-roll-expr="${esc(rawFormula)}" data-roll-label="${esc(label)}">掷骰</button>
+        </div>` : ''}
+      </div>
+      ${isDice && evaluated && evaluated.ok ? renderPlayRollResultHtml(rollKey) : (!evaluated || !evaluated.ok ? `<span class="play-calc-error">${esc((evaluated && evaluated.error) || '无法计算')}</span>` : '')}
+    </div>`;
+  }
+
+  function renderLinkageEntryHtml(item, derived, catalog, options = {}) {
+    if (!item) return '';
+    const badges = (Array.isArray(item.badges) ? item.badges : []).map(badge => `<span class="linkage-badge">${esc(badge)}</span>`).join('');
+    const firstExpression = Array.isArray(item.expressions) && item.expressions.length ? item.expressions[0] : null;
+    const exprChip = firstExpression
+      ? `<span class="linkage-expr-chip">${esc(firstExpression.display || String(firstExpression.command || '').replace(/^\.r\s*/i, '') || firstExpression.formula)}</span>`
+      : '';
+    const customSum = current.linkageSummaries && typeof current.linkageSummaries[item.id] === 'string' ? current.linkageSummaries[item.id].trim() : '';
+    const summaryText = customSum || item.summary || item.autoSummary || '';
+    const isCustomSummary = Boolean(customSum || item.summaryCustomized);
+    if (options.muted) {
+      return `<div class="linkage-item is-muted" data-linkage-id="${esc(item.id)}">
+        <div class="linkage-summary linkage-summary-muted">
+          <span class="linkage-source-badge">${esc(item.sourceBadge || '联动')}</span>
+          <strong class="linkage-owner">${esc(item.ownerName || '未命名来源')}</strong>
+          <span class="linkage-summary-text${isCustomSummary ? ' is-custom' : ''}">${esc(summaryText || item.effectText || '')}</span>
+          <button type="button" class="btn btn-soft btn-sm" data-action="toggle-mute-linkage" data-linkage-id="${esc(item.id)}">恢复显示</button>
+        </div>
+      </div>`;
+    }
+    const expressions = Array.isArray(item.expressions)
+      ? item.expressions.map((expression, index) => renderLinkageExpressionHtml(item, expression, index, derived, catalog)).filter(Boolean).join('')
+      : '';
+    return `<details class="linkage-item" data-linkage-id="${esc(item.id)}">
+      <summary class="linkage-summary">
+        <span class="linkage-source-badge">${esc(item.sourceBadge || '联动')}</span>
+        <strong class="linkage-owner">${esc(item.ownerName || '未命名来源')}</strong>
+        ${badges ? `<span class="linkage-badges">${badges}</span>` : ''}
+        <span class="linkage-summary-text${isCustomSummary ? ' is-custom' : ''}">${esc(summaryText)}</span>
+        ${exprChip}
+      </summary>
+      <div class="linkage-detail">
+        <div class="linkage-match">命中依据：${item.matchOrigin === 'manual' ? '手动指定目标' : '自动命中目标'}${Array.isArray(item.matchedTargets) && item.matchedTargets.length ? ` · ${esc(item.matchedTargets.join('、'))}` : ''}</div>
+        <div class="linkage-effect-text">${esc(item.effectText || '（未填写效果原文）')}</div>
+        ${expressions ? `<div class="linkage-expressions">${expressions}</div>` : ''}
+        <div class="linkage-summary-editor">
+          <label class="linkage-summary-label">缩略描述</label>
+          <input type="text" class="input linkage-summary-input" maxlength="160" data-linkage-summary-input="${esc(item.id)}" value="${esc(summaryText)}" placeholder="自定义折叠时显示的缩略描述（回车或点保存）" autocomplete="off">
+          <button type="button" class="btn btn-soft btn-sm" data-action="save-linkage-summary" data-linkage-id="${esc(item.id)}">保存</button>
+          ${isCustomSummary ? `<button type="button" class="btn btn-ghost btn-sm" data-action="reset-linkage-summary" data-linkage-id="${esc(item.id)}">恢复自动</button>` : ''}
+        </div>
+        <div class="linkage-detail-foot"><button type="button" class="btn btn-ghost btn-sm" data-action="toggle-mute-linkage" data-linkage-id="${esc(item.id)}">在此技能隐藏</button></div>
+      </div>
+    </details>`;
+  }
+
+  function renderPlayLinkagePanel(row, linkages, derived, catalog) {
+    const grantEffectHtml = row.owner && !row.owner.ownerActive ? renderGrantEffectsForSkill(row.skill, row.owner) : '';
+    const specificActive = [...(linkages.grant || []), ...(linkages.specific || [])].filter(item => item && !item.muted);
+    const globalActive = (linkages.global || []).filter(item => item && !item.muted);
+    const muted = [...(linkages.grant || []), ...(linkages.specific || []), ...(linkages.global || [])].filter(item => item && item.muted);
+    const activeCount = specificActive.length + globalActive.length;
+    if (!grantEffectHtml && !specificActive.length && !globalActive.length && !muted.length) return '';
+    const mutedCount = muted.length || linkages.mutedCount || 0;
+    const specificHtml = specificActive.map(item => renderLinkageEntryHtml(item, derived, catalog)).join('');
+    const globalHtml = globalActive.map(item => renderLinkageEntryHtml(item, derived, catalog)).join('');
+    const mutedHtml = ui.skillShowMutedLinkages
+      ? `<div class="linkage-muted-list">${muted.map(item => renderLinkageEntryHtml(item, derived, catalog, { muted: true })).join('')}</div>`
+      : '';
+    return `<section class="play-linkage-panel" aria-label="技能联动提醒">
+      <div class="play-linkage-head">
+        <h3>${icon('target')}联动提醒</h3>
+        <span class="play-linkage-count">${activeCount ? `${activeCount} 条生效` : '暂无生效条目'}</span>
+      </div>
+      ${grantEffectHtml}
+      ${specificHtml ? `<div class="linkage-list">${specificHtml}</div>` : ''}
+      ${globalActive.length ? `<details class="linkage-global-group"><summary>通用提醒（${globalActive.length} 条）</summary><div class="linkage-global-body">${globalHtml}</div></details>` : ''}
+      ${mutedCount ? `<div class="linkage-muted-bar">
+        <span>已隐藏 ${mutedCount} 条联动</span>
+        <button type="button" class="btn btn-ghost btn-sm" data-action="toggle-show-muted-linkages">${ui.skillShowMutedLinkages ? '收起已隐藏' : '显示 / 恢复'}</button>
+        ${mutedHtml}
+      </div>` : ''}
+    </section>`;
+  }
+
+  function renderPlaySkillDetail(row) {
+    const skill = row.skill || {};
+    const owner = row.owner || null;
+    const isGrant = Boolean(owner);
+    const def = getSkillProfession(skill.professionCode);
+    const terms = searchTerms(ui.skillQuery);
+    const name = String(skill.name || '').trim() || (isGrant ? '未命名法术' : '未命名技能');
+    const derived = computeCharacter(current);
+    const catalog = FORMULA.buildCatalog(current);
+    const resolved = resolveSkillEffectsFor(skill);
+    const linkages = collectSkillLinkagesForRow(row, derived, catalog);
+    const ownerInactive = Boolean(owner && !owner.ownerActive);
+    const ownerLabel = owner ? (owner.kind === 'base' ? '法术基盘底板' : owner.kind === 'core' ? '核心标志物' : '标志物') : '';
+    const sourceLabel = isGrant
+      ? `${ownerLabel} · ${owner.ownerName}`
+      : (def ? `${def.name} · ${def.skillType}` : '普通技能');
+    const equipState = skillEquipState(current, skill);
+    const statusHtml = isGrant
+      ? (ownerInactive ? `<span class="play-status-badge is-off">不可用</span>` : (row.active ? `<span class="play-status-badge is-on">已置顶</span>` : `<span class="play-status-badge">未置顶</span>`))
+      : (row.active ? `<span class="play-status-badge is-on">已装配</span>` : `<span class="play-status-badge">${esc((equipState && !equipState.toggle && equipState.label) || '未装配')}</span>`);
+    const tags = Array.isArray(row.tags) ? row.tags : [];
+    const tagsRow = tags.length ? `<div class="play-tags-row">${tags.map(tag => `<span class="play-tag-chip">${highlight(tag, terms)}</span>`).join('')}</div>` : '';
+    const headerActions = [];
+    headerActions.push(`<button type="button" class="btn btn-ghost btn-sm" data-action="toggle-skill-edit">${icon('edit')}编辑</button>`);
+    headerActions.push(`<button type="button" class="fav-toggle ${row.favorite ? 'active' : ''}" data-action="toggle-favorite" aria-pressed="${row.favorite}">${icon('star')}${row.favorite ? esc(uiLabel('UI-SK-FAVORITED', '已收藏')) : esc(uiLabel('UI-SK-FAVORITE', '收藏'))}</button>`);
+    if (owner) {
+      if (owner.ownerActive) headerActions.push(`<button type="button" class="btn btn-ghost btn-sm" data-action="toggle-grant-equipped" data-id="${esc(row.id)}" aria-pressed="${row.active}">${row.active ? icon('check') + '已置顶' : '置顶'}</button>`);
+    } else if (equipState && equipState.toggle) {
+      headerActions.push(`<button type="button" class="btn btn-ghost btn-sm" data-action="toggle-skill-equipped" data-id="${esc(skill.id)}" aria-pressed="${equipState.active}">${equipState.active ? icon('check') + '已装配' : '装配'}</button>`);
+    }
+    headerActions.push(`<button type="button" class="btn btn-ghost btn-sm" data-action="copy-skill">${icon('copy')}${isGrant ? '复制法术' : '复制技能'}</button>`);
+    if (terms.length) headerActions.push(helpDetails('PG-09', { className: 'ui-help-inline', title: '查看搜索高亮说明' }));
+    const unavailableBanner = ownerInactive
+      ? `<div class="grant-unavailable-banner" role="status">${icon('info')}<div><strong>${esc(uiCopy('DT-05').split('\n').join('').replace('{来源名}', owner.ownerName || '所属标志物'))}</strong></div></div>`
+      : '';
+    const linkWarning = '';
+    const difficultyBadges = Array.from(new Set([...(linkages.specific || []), ...(linkages.global || [])]
+      .filter(item => item && !item.muted)
+      .flatMap(item => Array.isArray(item.badges) ? item.badges : [])
+      .filter(badge => /^(?:施法|释放|施放)难度\s*[+\-＋－]/.test(String(badge))))).map(String);
+    const metaParts = [];
+    let difficultyShown = false;
+    const metaFields = def ? def.fields.filter(field => field.role === 'meta' || field.role === 'badge') : [];
+    metaFields.forEach(field => {
+      const value = String((skill.fields && skill.fields[field.key]) ?? '').trim();
+      if (!value) return;
+      const label = field.label || field.key;
+      let badgeHtml = '';
+      if (/难度/.test(label) && difficultyBadges.length) {
+        badgeHtml = difficultyBadges.map(badge => `<span class="play-meta-badge">${esc(badge)}</span>`).join('');
+        difficultyShown = true;
+      }
+      metaParts.push(`<div class="play-meta-item"><span class="play-meta-label">${esc(label)}</span><strong class="play-meta-value">${esc(value)}</strong>${badgeHtml}</div>`);
+    });
+    if (difficultyBadges.length && !difficultyShown) {
+      metaParts.push(`<div class="play-meta-item"><span class="play-meta-label">施法难度</span><span>${difficultyBadges.map(badge => `<span class="play-meta-badge">${esc(badge)}</span>`).join('')}</span></div>`);
+    }
+    if (def && def.code === 'yineng') {
+      const category = skillCategoryOf(skill);
+      metaParts.push(`<div class="play-meta-item"><span class="play-meta-label">灵术归类</span><strong class="play-meta-value">${category === 'exclusive' ? '专属灵术' : '通用灵术'}</strong></div>`);
+    }
+    const index = current.skills.findIndex(item => item.id === skill.id);
+    let costChoiceHtml = '';
+    if (def && def.code === 'qiyue') {
+      const parsedCost = parseSkillCostText(skill.fields && skill.fields['代偿'], 'contract');
+      const variableMax = parsedCost.spVariableMax + parsedCost.hpVariableMax;
+      if (variableMax > 0) {
+        costChoiceHtml = `<div class="skill-cost-choice play-cost-choice"><div class="skill-field-head"><label for="skillCostChoice_${index}">本次实际投入</label><span>${esc(uiCopy('FL-05', 0, { 可变上限: variableMax }))}</span></div><input id="skillCostChoice_${index}" class="input input-number" type="number" min="0" max="${esc(variableMax)}" step="any" data-bind="skills.${index}.costChoice" data-num="true" data-nullable="true" value="${skill.costChoice !== undefined && skill.costChoice !== null ? esc(String(skill.costChoice)) : ''}" placeholder="${esc(uiCopy('FL-05', 1))}"></div>`;
+      }
+    }
+    const metaHtml = metaParts.length ? `<div class="play-meta-grid">${metaParts.join('')}</div>${costChoiceHtml}` : costChoiceHtml;
+    const calcRows = Array.isArray(resolved.calcs) ? resolved.calcs : [];
+    const bodySections = [];
+    if (def) {
+      ['description', 'effect', 'notes'].forEach(role => {
+        def.fields.filter(field => field.role === role).forEach(field => {
+          const rawField = String((skill.fields && skill.fields[field.key]) || '');
+          const value = rawField.trim();
+          if (!value) return;
+          const lead = rawField.length - rawField.trimStart().length;
+          bodySections.push({ label: field.label || field.key, html: renderAnnotatedEffectText(value, field.key, calcRows, derived, catalog, terms, lead) });
+        });
+      });
+    } else {
+      [['效果', skill.effect], ['描述', skill.description], ['备注', skill.notes]].forEach(([label, value]) => {
+        const text = String(value || '').trim();
+        if (text) bodySections.push({ label, html: renderAnnotatedEffectText(text, '', calcRows, derived, catalog, terms) });
+      });
+    }
+    const personalNotes = String(skill.notes || '').trim();
+    if (personalNotes) bodySections.push({ label: '个人备注', html: renderAnnotatedEffectText(personalNotes, '', calcRows, derived, catalog, terms) });
+    const bodyHtml = bodySections.length
+      ? `<div class="play-body">${bodySections.map(section => `<section class="play-body-section"><div class="play-body-label">${esc(section.label)}</div><div class="play-body-text">${section.html}</div></section>`).join('')}</div>`
+      : '';
+    const visibleCalcs = calcRows.filter(item => item && !item.deleted);
+    const visibleBonuses = (Array.isArray(resolved.bonuses) ? resolved.bonuses : []).filter(item => item && !item.deleted);
+    const applied = new Map(collectSkillBonusesFor().rows.map(item => [item.key, item]));
+    const activeSkill = Boolean(row.active);
+    const masterOn = skill.bonusEnabled !== false;
+    const calcHtml = visibleCalcs.map(item => renderSkillPlayCalcRow(item, derived, catalog)).filter(Boolean).join('');
+    const bonusHtml = visibleBonuses.map(item => {
+      const evaluated = item.valid && FORMULA.evaluateLiveFormula ? FORMULA.evaluateLiveFormula(item.formula, catalog, derived.referenceValues) : { ok: false, error: item.error || '' };
+      const appliedRow = activeSkill && masterOn && item.enabled ? applied.get(item.key) : null;
+      const entry = appliedRow ? skillBonusEntry(derived, appliedRow.path) : null;
+      const value = entry ? num(entry.value) : (evaluated && evaluated.ok ? evaluated.value : null);
+      const effective = Boolean(entry && item.enabled);
+      const status = effective ? '已生效' : (item.enabled ? '未生效' : '已关闭');
+      const reasons = Array.isArray(item.reasons) && item.reasons.length ? item.reasons.join('、') : '';
+      const toggle = `<label class="play-bonus-toggle"><input type="checkbox" data-skill-effect-enabled="${esc(item.key)}" ${item.enabled ? 'checked' : ''}><span>${item.enabled ? '开启' : '关闭'}</span></label>`;
+      return `<div class="play-bonus-strip ${effective ? 'is-on' : ''}" title="${esc(reasons)}">
+        <span class="play-bonus-target">${esc(item.targetLabel || item.target || '加成')} <b>${value === null ? '—' : esc(signed(value))}</b></span>
+        <span class="play-bonus-state">${esc(status)}</span>
+        ${toggle}
+      </div>`;
+    }).join('');
+    const mentionChips = (Array.isArray(resolved.mentions) ? resolved.mentions : []).map(mention => {
+      const value = mention && mention.key ? derived.referenceValues[mention.key] : undefined;
+      if (typeof value !== 'number' || !Number.isFinite(value)) return '';
+      return `<span class="play-ref-chip" title="${esc(mention.label || '')}"><span>${esc(mention.label || '')}</span><b>${esc(fmt(value))}</b></span>`;
+    }).filter(Boolean).join('');
+    const hasSettlement = Boolean(visibleCalcs.length || visibleBonuses.length || mentionChips);
+    const formulaEditor = ui.skillFormulaEditorOpen ? renderSkillEffectsPanel(row) : '';
+    const settlementHtml = hasSettlement || ui.skillFormulaEditorOpen
+      ? `<section class="play-settlement-panel" aria-label="结算与掷骰">
+          <div class="play-settlement-head">
+            <h3>${icon('spark')}结算与掷骰</h3>
+            <button type="button" class="btn btn-ghost btn-sm" data-action="toggle-skill-formula-editor">${ui.skillFormulaEditorOpen ? '收起算式编辑' : '调整算式 / +自填'}</button>
+          </div>
+          ${calcHtml ? `<div class="play-calc-list">${calcHtml}</div>` : ''}
+          ${bonusHtml ? `<div class="play-bonus-list">${bonusHtml}</div>` : ''}
+          ${mentionChips && !ui.skillFormulaEditorOpen ? `<div class="play-ref-row">${mentionChips}</div>` : ''}
+          ${ui.skillFormulaEditorOpen ? `<div class="play-formula-editor">${formulaEditor}</div>` : ''}
+        </section>`
+      : '';
+    const addSettlementEntry = !hasSettlement && !ui.skillFormulaEditorOpen
+      ? `<div class="play-add-settlement"><button type="button" class="btn btn-soft btn-sm" data-action="toggle-skill-formula-editor">${icon('plus')}添加算式/加成</button></div>`
+      : '';
+    const linkageHtml = renderPlayLinkagePanel(row, linkages, derived, catalog);
+    const foot = `<div class="skill-detail-foot play-foot">
+          <span class="skill-foot-note">${icon('check')}已自动保存</span>
+          <div class="skill-detail-actions">
+            <button type="button" class="btn btn-ghost btn-sm" data-action="workshop-send-skill" data-id="${esc(skill.id)}">${icon('upload')}${esc(uiLabel('UI-WS-SEND-SKILL', '发到工坊'))}</button>
+            <button type="button" class="btn btn-ghost btn-sm" data-action="open-skill-parse" data-mode="apply" data-id="${esc(skill.id)}">${icon('edit')}${esc(uiLabel('UI-SK-REPARSE', '粘贴原文重新解析'))}</button>
+            <button type="button" class="btn btn-ghost btn-sm" data-action="toggle-skill-edit">${icon('edit')}编辑</button>
+            <button type="button" class="btn btn-ghost btn-sm" data-action="copy-skill">${icon('copy')}${esc(uiLabel('UI-SK-COPY', '复制技能'))}</button>
+            <button type="button" class="btn btn-danger btn-sm" data-action="delete-skill" data-id="${esc(skill.id)}">${icon('trash')}${esc(uiLabel('UI-SK-DELETE', '删除技能'))}</button>
+          </div>
+        </div>`;
+    return `<div class="skill-detail-inner play-skill-detail ${isGrant ? 'grant-skill-detail' : ''} ${ownerInactive ? 'is-unavailable' : ''}">
+      <div class="play-head">
+        <div class="play-head-main">
+          <div class="play-title-row">
+            <h2 class="play-title">${highlight(name, terms)}</h2>
+            <span class="play-origin-badge">${esc(sourceLabel)}</span>
+            ${statusHtml}
+          </div>
+          ${tagsRow}
+        </div>
+        <div class="play-head-actions">${headerActions.join('')}</div>
+      </div>
+      ${unavailableBanner}
+      ${linkWarning}
+      ${metaHtml}
+      ${bodyHtml}
+      ${addSettlementEntry}
+      ${settlementHtml}
+      ${linkageHtml}
+      ${foot}
+    </div>`;
+  }
+
+  function skillBindingSelectHTML(skill, index) {
+    const show = Boolean((current.profile && current.profile.cls === '魔法师') || skill.grantedBy);
+    if (!show) return '';
+    const settings = normalizeSkillSettings(current.skillSettings);
+    const binding = normalizeGrantedBy(skill.grantedBy);
+    const currentValue = binding ? (binding.kind === 'base' ? 'base' : `${binding.kind}:${binding.markerId}`) : '';
+    const options = [
+      `<option value="" ${currentValue === '' ? 'selected' : ''}>不绑定（普通技能，占法术位）</option>`,
+      `<option value="base" ${currentValue === 'base' ? 'selected' : ''}>法术基盘底板</option>`,
+    ];
+    if (settings.magicCore) {
+      const value = `core:${settings.magicCore.id}`;
+      options.push(`<option value="${esc(value)}" ${currentValue === value ? 'selected' : ''}>核心标志物 · ${esc(settings.magicCore.name || '核心标志物')}</option>`);
+    }
+    settings.magicMarkers.forEach(marker => {
+      const value = `marker:${marker.id}`;
+      const markerName = String(marker.name || '').trim() || '未命名标志物';
+      options.push(`<option value="${esc(value)}" ${currentValue === value ? 'selected' : ''}>标志物 · ${esc(markerName)}（${marker.equipped !== false ? '已装载' : '未装载'}）</option>`);
+    });
+    return `<div class="field skill-binding-field"><div class="skill-field-head"><label for="skillBinding_${index}">绑定到法术基盘 / 标志物</label><span>绑定后不占法术位，由所属标志物的装载状态决定是否可用</span></div><select id="skillBinding_${index}" class="select" data-action="change-skill-binding" data-id="${esc(skill.id)}" aria-label="标志物与法术基盘绑定">${options.join('')}</select></div>`;
   }
 
   function renderSkillDetailHTML() {
     const selectedRow = getSelectedRow();
-    if (selectedRow && selectedRow.kind === 'grant') return renderGrantSkillDetail(selectedRow);
     const skill = selectedRow ? selectedRow.skill : null;
     if (!skill) {
       if (!getUnifiedSpellRows().length) {
@@ -5158,7 +5744,12 @@
       const heading = ui.skillQuery.trim() ? `没有找到「${esc(ui.skillQuery.trim())}」` : '这一条件没有匹配的技能';
       return `<div class="skill-detail-empty"><div class="empty-state"><div class="empty-icon">${icon('search')}</div><h3>${heading}</h3><p>${esc(terms.length > 1 ? uiCopy('PG-07') : uiCopy('PG-08'))}</p><div style="margin-top:8px"><button type="button" class="btn btn-soft" data-action="reset-skill-search">${esc(uiLabel('UI-SK-CLEAR-FILTER', '清除搜索与筛选'))}</button></div></div></div>`;
     }
+    if (!ui.skillEditMode) return renderPlaySkillDetail(selectedRow);
     const index = current.skills.findIndex(s => s.id === skill.id);
+    const owner = selectedRow.owner || null;
+    const ownerInactive = Boolean(owner && !owner.ownerActive);
+    const ownerLabel = owner ? (owner.kind === 'base' ? '法术基盘底板' : owner.kind === 'core' ? '核心标志物' : '标志物') : '';
+    const pinned = skill.equipped !== false;
     const terms = searchTerms(ui.skillQuery);
     const def = getSkillProfession(skill.professionCode);
     let typeLine = '';
@@ -5184,17 +5775,28 @@
     } else {
       fieldsHtml = '';
     }
-    return `<div class="skill-detail-inner">
-      <div class="skill-detail-top"><div class="eyebrow">SKILL ENTRY · 第 ${String(index + 1).padStart(2, '0')} 项</div><div class="skill-detail-tools"><button type="button" class="fav-toggle ${skill.favorite ? 'active' : ''}" data-action="toggle-favorite" aria-pressed="${skill.favorite}">${icon('star')}${skill.favorite ? esc(uiLabel('UI-SK-FAVORITED', '已收藏')) : esc(uiLabel('UI-SK-FAVORITE', '收藏'))}</button>${terms.length ? helpDetails('PG-09', { className: 'ui-help-inline', title: '查看搜索高亮说明' }) : ''}</div></div>
+    const ownerSource = owner
+      ? `<div class="grant-detail-source">${icon('bookmark')}<span>${esc(ownerLabel)} · ${esc(owner.ownerName)} · <b class="${ownerInactive ? 'unavailable' : 'pinned'}">${ownerInactive ? '不可用' : (pinned ? '已置顶' : '未置顶')}</b></span></div>`
+      : '';
+    const ownerBanner = ownerInactive
+      ? `<div class="grant-unavailable-banner" role="status">${icon('info')}<div><strong>${esc(uiCopy('DT-05').split('\n').join('').replace('{来源名}', owner.ownerName || '所属标志物'))}</strong></div></div>`
+      : '';
+    return `<div class="skill-detail-inner grant-skill-detail edit-skill-detail ${owner ? 'is-grant-bound' : ''} ${ownerInactive ? 'is-unavailable' : ''}">
+      ${renderSkillEditBanner()}
+      <div class="skill-detail-top"><div><div class="eyebrow">SKILL ENTRY · 第 ${String(index + 1).padStart(2, '0')} 项</div>${ownerSource}</div><div class="skill-detail-tools">${owner && owner.ownerActive ? `<button type="button" class="btn btn-ghost btn-sm" data-action="toggle-grant-equipped" data-id="${esc(skill.id)}" aria-pressed="${pinned}">${pinned ? icon('check') + '已置顶' : '置顶'}</button>` : ''}<button type="button" class="fav-toggle ${skill.favorite ? 'active' : ''}" data-action="toggle-favorite" aria-pressed="${skill.favorite}">${icon('star')}${skill.favorite ? esc(uiLabel('UI-SK-FAVORITED', '已收藏')) : esc(uiLabel('UI-SK-FAVORITE', '收藏'))}</button>${terms.length ? helpDetails('PG-09', { className: 'ui-help-inline', title: '查看搜索高亮说明' }) : ''}</div></div>
+      ${ownerBanner}
       <input class="skill-title-input" type="text" data-bind="skills.${index}.name" value="${esc(skill.name)}" placeholder="${esc(copyLine('DT-09', 1))}" aria-label="技能名称" autocomplete="off" maxlength="100">
       ${typeLine}
       ${mechanicLine}
       ${fieldsHtml}
+      ${skillBindingSelectHTML(skill, index)}
+      <div class="field linkage-targets-field"><label for="skillLinkageTargets_${index}">本技能可联动强化的目标（可选）</label><input id="skillLinkageTargets_${index}" class="input" type="text" maxlength="300" data-bind="skills.${index}.linkageTargets" value="${esc(skill.linkageTargets || '')}" placeholder="例如：拳脚、圣诞、火球术（用顿号或逗号分隔，供其他技能联动识别）" autocomplete="off"></div>
       ${selectedRow ? renderSkillEffectsPanel(selectedRow) : ''}
+      ${owner ? renderGrantEffectsForSkill(skill, owner) : ''}
       ${def && def.code === 'mofa' ? renderGrantEnhancementReminders({ name: skill.name, fields: skill.fields }) : ''}
       <div class="skill-detail-foot">
         <span class="skill-foot-note">${icon('check')}${esc(copyLine('DT-09', 2))}</span>
-        <div class="skill-detail-actions"><button type="button" class="btn btn-ghost btn-sm" data-action="workshop-send-skill" data-id="${esc(skill.id)}">${icon('upload')}${esc(uiLabel('UI-WS-SEND-SKILL', '发到工坊'))}</button><button type="button" class="btn btn-ghost btn-sm" data-action="open-skill-parse" data-mode="apply" data-id="${esc(skill.id)}">${icon('edit')}${esc(uiLabel('UI-SK-REPARSE', '粘贴原文重新解析'))}</button><button type="button" class="btn btn-ghost btn-sm" data-action="copy-skill">${icon('copy')}${esc(uiLabel('UI-SK-COPY', '复制技能'))}</button><button type="button" class="btn btn-danger btn-sm" data-action="delete-skill" data-id="${esc(skill.id)}">${icon('trash')}${esc(uiLabel('UI-SK-DELETE', '删除技能'))}</button></div>
+        <div class="skill-detail-actions"><button type="button" class="btn btn-ghost btn-sm" data-action="workshop-send-skill" data-id="${esc(skill.id)}">${icon('upload')}${esc(uiLabel('UI-WS-SEND-SKILL', '发到工坊'))}</button><button type="button" class="btn btn-ghost btn-sm" data-action="open-skill-parse" data-mode="apply" data-id="${esc(skill.id)}">${icon('edit')}${esc(uiLabel('UI-SK-REPARSE', '粘贴原文重新解析'))}</button><button type="button" class="btn btn-primary btn-sm" data-action="toggle-skill-edit">${icon('check')}完成编辑</button><button type="button" class="btn btn-ghost btn-sm" data-action="copy-skill">${icon('copy')}${esc(uiLabel('UI-SK-COPY', '复制技能'))}</button><button type="button" class="btn btn-danger btn-sm" data-action="delete-skill" data-id="${esc(skill.id)}">${icon('trash')}${esc(uiLabel('UI-SK-DELETE', '删除技能'))}</button></div>
       </div>
     </div>`;
   }
@@ -5234,6 +5836,23 @@
     autoGrowAll(detail);
   }
 
+  /** 刷新技能详情但保留联动折叠项的展开状态（掷骰、保存 / 恢复缩略描述等原地更新共用）。 */
+  function refreshSkillDetailPreservingLinkages() {
+    const detail = $('#skillDetail');
+    const openIds = new Set(Array.from(detail ? detail.querySelectorAll('.linkage-item[open]') : []).map(node => node.dataset.linkageId).filter(Boolean));
+    const globalOpen = Boolean(detail && detail.querySelector('.linkage-global-group[open]'));
+    refreshSkillDetailOnly();
+    const refreshed = $('#skillDetail');
+    if (!refreshed) return;
+    if (globalOpen) {
+      const globalGroup = refreshed.querySelector('.linkage-global-group');
+      if (globalGroup) globalGroup.open = true;
+    }
+    refreshed.querySelectorAll('.linkage-item').forEach(node => {
+      if (node.dataset.linkageId && openIds.has(node.dataset.linkageId)) node.open = true;
+    });
+  }
+
   function updateSkillResults(selectVisible = true) {
     if (selectVisible) ensureSkillSelection(true);
     refreshSkillListOnly();
@@ -5265,24 +5884,6 @@
     return getSkillProfession('mofa');
   }
 
-  function renderReadOnlyMageGrant(fields) {
-    const def = mageSkillDef();
-    const tags = splitTags(fields && fields['特征']);
-    const meta = def.fields.filter(field => field.role === 'meta' || field.role === 'badge').map(field => ({ label: field.label || field.key, value: String((fields && fields[field.key]) || '').trim() })).filter(cell => cell.value);
-    let html = '<div class="marker-grant-readonly">';
-    if (tags.length) html += `<div class="chips-row marker-grant-tags">${tags.map(tag => `<span class="chip chip-teal">${esc(tag)}</span>`).join('')}</div>`;
-    if (meta.length) html += `<dl class="item-spec-grid skill-spec-grid">${meta.map(cell => `<div><dt>${esc(cell.label)}</dt><dd>${esc(cell.value)}</dd></div>`).join('')}</dl>`;
-    for (const role of ['effect', 'notes']) {
-      def.fields.filter(field => field.role === role).forEach(field => {
-        const value = String((fields && fields[field.key]) || '').trim();
-        if (!value) return;
-        html += `<section class="marker-grant-copy ${role === 'notes' ? 'is-notes' : ''}"><h4>${esc(field.label || field.key)}</h4><div>${esc(value)}</div></section>`;
-      });
-    }
-    if (html === '<div class="marker-grant-readonly">') html += `<div class="empty-inline">${esc(copyLine('MAG-13', 0))}</div>`;
-    return html + '</div>';
-  }
-
   /** Reminders only: feature effects whose 适用检索 matches a feature/name, plus all active casting effects. */
   function renderGrantEnhancementReminders(spellLike) {
     const active = activeMarkerEnhancements(current);
@@ -5298,11 +5899,12 @@
   }
 
   /** 给魔法的效果 is shown on the spells granted by that same marker, even while it is unloaded. */
-  function renderGrantEffectsForSpell(row) {
-    const allOwnEffects = grantEffectsForEntry(row.entry).filter(item => item.kind === 'grant');
-    const ownGrants = allGrantedSpellEntries(current).filter(item => item.ownerKind === row.entry.ownerKind && item.ownerId === row.entry.ownerId);
+  function renderGrantEffectsForSkill(skill, owner) {
+    if (!skill || !owner) return '';
+    const allOwnEffects = grantEffectsForSkill(skill, owner).filter(item => item.kind === 'grant');
+    const ownGrants = skillsGrantedBy(current, owner.kind, owner.markerId);
     const spellForms = gift => {
-      const full = MAGIC_TOOLS.normalizeSpellName(grantedSpellView(gift.grant).name).toLowerCase();
+      const full = MAGIC_TOOLS.normalizeSpellName(gift && gift.name).toLowerCase();
       const base = full.replace(/[（(][^（）()]*[）)]$/, '').trim();
       return [full, base].filter(Boolean);
     };
@@ -5311,27 +5913,50 @@
     const own = allOwnEffects.filter(item => {
       const wording = MAGIC_TOOLS.normalizeSpellName(item.effect).toLowerCase();
       const mentioned = ownGrants.filter(gift => spellForms(gift).some(name => wording.includes(name)));
-      return mentioned.length ? mentioned.some(gift => gift.grant.id === row.entry.grant.id) : true;
+      return mentioned.length ? mentioned.some(gift => gift.id === skill.id) : true;
     });
     if (!own.length) return '';
-    const mag12 = uiCopy('MAG-12', 0, { 名称: row.entry.ownerName }).split('\n');
-    const sourceLine = row.entry.ownerKind === 'core' ? (mag12[1] || '') : (mag12[0] || '');
+    const mag12 = uiCopy('MAG-12', 0, { 名称: owner.ownerName }).split('\n');
+    const sourceLine = owner.kind === 'core' ? (mag12[1] || '') : (mag12[0] || '');
     return `<div class="marker-spell-reminders grant-effect-reminders"><div class="marker-reminders-head">${icon('bookmark')}${esc(MARKER_ENHANCEMENT_LABELS.grant)} <small>${esc(sourceLine)}</small></div>
-      ${own.map(item => `<div class="marker-reminder-row kind-grant"><span class="marker-reminder-badge">${esc(MARKER_ENHANCEMENT_LABELS.grant)}</span><div><div class="marker-reminder-meta"><strong>${esc(item.ownerName)}</strong><span>所属标志物${row.entry.ownerActive ? '已装载' : '未装载'}</span></div><div class="marker-reminder-effect">${esc(item.effect.trim() || '（尚未填写效果原文）')}</div></div></div>`).join('')}
+      ${own.map(item => `<div class="marker-reminder-row kind-grant"><span class="marker-reminder-badge">${esc(MARKER_ENHANCEMENT_LABELS.grant)}</span><div><div class="marker-reminder-meta"><strong>${esc(item.ownerName)}</strong><span>所属标志物${owner.ownerActive ? '已装载' : '未装载'}</span></div><div class="marker-reminder-effect">${esc(item.effect.trim() || '（尚未填写效果原文）')}</div></div></div>`).join('')}
     </div>`;
   }
 
-  function renderMarkerGrantList(marker, path) {
-    const list = Array.isArray(marker.addedSpells) ? marker.addedSpells : [];
-    if (!list.length) return `<div class="marker-empty-inline">${icon('info')}<span>${esc(uiCopy('MAG-10'))}</span></div>`;
-    return `<div class="marker-grant-links">${list.map(grant => {
-      const view = grantedSpellView(grant);
-      const official = grant.source === 'official';
-      const linkBroken = official && view.linkBroken;
-      return `<button type="button" class="marker-grant-link ${official ? 'is-official' : ''}" data-action="open-grant-skill" data-id="${esc(grant.id)}" title="${esc(linkBroken ? copyLine('MAG-13', 1) : '在技能列表中查看、编辑这条额外法术')}">
-        ${icon('scroll')}<span class="marker-grant-link-copy"><strong>${esc(view.name.trim() || '未命名标志物法术')}</strong><small>${official ? '官方链接' : '自填 / 解析'}${linkBroken ? ' · 链接失效' : ''}${grant.equipped === false ? ' · 已取消置顶' : ''}</small></span><span class="marker-grant-link-go">查看 →</span>
-      </button>`;
-    }).join('')}</div>`;
+  function markerBindingKey(ownerKind, markerId = '') {
+    return ownerKind === 'base' ? 'base' : `${ownerKind}:${markerId}`;
+  }
+
+  function renderMarkerGrantList(ownerKind, marker) {
+    const markerId = marker ? marker.id : '';
+    const ownerKey = markerBindingKey(ownerKind, markerId);
+    const list = skillsGrantedBy(current, ownerKind, markerId);
+    const rows = list.map(skill => {
+      const name = String(skill.name || '').trim() || '未命名法术';
+      return `<div class="marker-grant-item">
+        <button type="button" class="marker-grant-open" data-action="open-skill" data-id="${esc(skill.id)}" title="在技能列表中查看并编辑这项法术"><span class="marker-grant-copy"><strong>${esc(name)}</strong><small>${skill.equipped === false ? '未置顶' : '已置顶'} · 可编辑技能</small></span><span class="marker-grant-go">查看 →</span></button>
+        <button type="button" class="btn btn-ghost btn-sm" data-action="unbind-marker-skill" data-id="${esc(skill.id)}">解除绑定</button>
+      </div>`;
+    }).join('');
+    const unbound = current.skills.filter(skill => !skill.grantedBy).slice().sort((a, b) => {
+      const rank = skill => skill.professionCode === 'mofa' ? 0 : 1;
+      return rank(a) - rank(b);
+    });
+    const bindRow = unbound.length
+      ? `<div class="marker-bind-existing-row">
+          <select class="select" data-bind-existing-select="${esc(ownerKey)}" aria-label="选择要绑定到此来源的已有技能">
+            <option value="">选择已有技能…</option>
+            ${unbound.map(skill => {
+              const def = getSkillProfession(skill.professionCode);
+              const name = String(skill.name || '').trim() || '未命名技能';
+              const type = def ? ` · ${def.name}${def.skillType}` : '';
+              return `<option value="${esc(skill.id)}">${esc(name + type)}</option>`;
+            }).join('')}
+          </select>
+          <button type="button" class="btn btn-soft btn-sm" data-action="bind-existing-skill" data-owner-kind="${esc(ownerKind)}" data-marker-id="${esc(markerId)}">绑定已有技能</button>
+        </div>`
+      : `<div class="marker-bind-existing-row marker-bind-empty">当前所有技能均已绑定，可直接新建或从官方库添加。</div>`;
+    return `${list.length ? `<div class="marker-grant-list">${rows}</div>` : `<div class="marker-empty-inline">${icon('info')}<span>${esc(uiCopy('MAG-10'))}</span></div>`}${bindRow}`;
   }
 
   function renderMarkerEnhancements(marker, path) {
@@ -5384,6 +6009,8 @@
     }
     const { marker, path, kind } = entry;
     const isCore = kind === 'core';
+    const ownerKind = isCore ? 'core' : 'marker';
+    const boundCount = skillsGrantedBy(current, ownerKind, marker.id).length;
     const active = isCore || marker.equipped !== false;
     const name = marker.name.trim() || (isCore ? '未记录名称的核心标志物' : '未命名标志物');
     const markerCap = magicMarkerCapacityFor(current);
@@ -5399,9 +6026,9 @@
       <div class="field marker-description-field"><div class="skill-field-head"><label for="markerDescription">简介</label></div><textarea id="markerDescription" class="textarea textarea-auto" data-bind="${esc(path)}.description" placeholder="${esc(copyLine('MAG-07', 3))}">${esc(marker.description)}</textarea></div>
 
       <section class="marker-section marker-grants-section">
-        <div class="marker-section-head"><div><p class="panel-kicker">GRANTED SPELLS · 不占用法术位</p><h3>${icon('scroll')}${esc(uiLabel('UI-SK-MARKER-GRANTS-TITLE', '标志物给予的额外法术'))} <span class="chip chip-teal">${marker.addedSpells.length} 项</span></h3><p>${esc(copyLine('MAG-11', 0))}</p></div><div class="marker-add-actions"><button type="button" class="btn btn-primary btn-sm" data-action="open-marker-parse" data-path="${esc(path)}.addedSpells">${icon('edit')}${esc(uiLabel('UI-SK-PARSE', '粘贴技能原文解析'))}</button><button type="button" class="btn btn-soft btn-sm" data-action="open-marker-link" data-path="${esc(path)}.addedSpells">${icon('scroll')}${esc(uiLabel('UI-SK-LINK-OFFICIAL', '链接官方技能库'))}</button><button type="button" class="btn btn-ghost btn-sm" data-action="add-marker-spell-blank" data-path="${esc(path)}.addedSpells">${icon('plus')}${esc(uiLabel('UI-SK-ADD-GRANT-BLANK', '空白自填法术'))}</button></div></div>
+        <div class="marker-section-head"><div><p class="panel-kicker">GRANTED SPELLS · 不占用法术位</p><h3>${icon('scroll')}${esc(uiLabel('UI-SK-MARKER-GRANTS-TITLE', '标志物给予的额外法术'))} <span class="chip chip-teal">${boundCount} 项</span></h3><p>${esc(copyLine('MAG-11', 0))}</p></div><div class="marker-add-actions"><button type="button" class="btn btn-primary btn-sm" data-action="open-marker-parse" data-owner-kind="${esc(ownerKind)}" data-marker-id="${esc(marker.id)}">${icon('edit')}${esc(uiLabel('UI-SK-PARSE', '粘贴技能原文解析'))}</button><button type="button" class="btn btn-soft btn-sm" data-action="open-marker-link" data-owner-kind="${esc(ownerKind)}" data-marker-id="${esc(marker.id)}">${icon('scroll')}${esc(uiLabel('UI-SK-LINK-OFFICIAL', '从官方技能库添加'))}</button><button type="button" class="btn btn-ghost btn-sm" data-action="add-marker-spell-blank" data-owner-kind="${esc(ownerKind)}" data-marker-id="${esc(marker.id)}">${icon('plus')}${esc(uiLabel('UI-SK-ADD-GRANT-BLANK', '空白自填法术'))}</button></div></div>
         ${!active ? `<div class="marker-unloaded-note">${icon('info')}<span>${esc(copyLine('MAG-11', 1))}</span></div>` : ''}
-        ${renderMarkerGrantList(marker, path)}
+        ${renderMarkerGrantList(ownerKind, marker)}
       </section>
 
       <section class="marker-section marker-enh-section">
@@ -5415,14 +6042,14 @@
   }
 
   function renderMagicKitLiveSummary(c) {
-    const allGrants = allGrantedSpellEntries(c);
-    const activeGrants = activeGrantedSpellEntries(c);
+    const allGrants = ((c && c.skills) || []).filter(skill => grantedSkillOwner(c, skill));
+    const activeGrants = allGrants.filter(skill => { const owner = grantedSkillOwner(c, skill); return owner && owner.ownerActive; });
     const activeEffects = activeMarkerEnhancements(c);
     const liveLine1 = uiCopy('MAG-14', 0, { 总数: allGrants.length, 生效数: activeGrants.length }).split('\n')[0] || '';
     const liveLine2 = uiCopy('MAG-14', 0, { 生效数: activeEffects.length }).split('\n')[1] || '';
     return `<div class="magic-kit-live">
       <div class="mk-live-block">
-        <div class="mk-live-head"><span>${icon('skills')}${esc(liveLine1)}</span><div class="mk-base-spell-actions"><button type="button" class="btn-link" data-action="open-marker-parse" data-path="skillSettings.magicBaseSpells" title="粘贴底板附赠额外法术的原文并解析">＋底板附赠法术·原文解析</button><button type="button" class="btn-link" data-action="open-marker-link" data-path="skillSettings.magicBaseSpells" title="链接官方技能作为底板附赠额外法术">链接官方</button></div></div>
+        <div class="mk-live-head"><span>${icon('skills')}${esc(liveLine1)}</span><div class="mk-base-spell-actions"><button type="button" class="btn-link" data-action="open-marker-parse" data-owner-kind="base" data-marker-id="" title="粘贴底板附赠额外法术的原文并解析">＋底板附赠法术·原文解析</button><button type="button" class="btn-link" data-action="open-marker-link" data-owner-kind="base" data-marker-id="" title="链接官方技能作为底板附赠额外法术">链接官方</button></div></div>
         <div class="mk-live-foot">${icon('spark')}<span>${esc(liveLine2)}</span></div>
       </div>
     </div>`;
@@ -5443,7 +6070,7 @@
       return `<div class="skill-list-item marker-list-item ${marker.id === ui.selectedMarkerId ? 'active' : ''} ${active ? '' : 'is-standby'} has-side">
         <button type="button" class="skill-list-item-main marker-list-item-main" data-action="select-marker" data-id="${esc(marker.id)}" aria-pressed="${marker.id === ui.selectedMarkerId}">
           <div class="skill-item-head"><span class="skill-item-name ${!marker.name.trim() ? 'untitled' : ''}">${esc(name)}</span>${isCore ? '<span class="marker-core-badge">核心</span>' : ''}${marker.quality.trim() ? `<span class="skill-item-type">${esc(marker.quality.trim())}</span>` : ''}</div>
-          <div class="marker-list-counts"><span>${marker.addedSpells.length} 个给予法术</span><span>${marker.enhancements.length} 条效果</span></div>
+          <div class="marker-list-counts"><span>${skillsGrantedBy(current, isCore ? 'core' : 'marker', marker.id).length} 个给予法术</span><span>${marker.enhancements.length} 条效果</span></div>
           ${desc ? `<div class="skill-item-snippet">${esc(makeSnippet(desc, [], 40))}</div>` : ''}
         </button>
         <div class="skill-list-item-side">${isCore ? `<span class="marker-state-tag core">${esc(mag06[0] || '')}</span>` : `<button type="button" class="marker-equip-toggle ${active ? 'on' : ''}" data-action="toggle-marker-equipped" data-id="${esc(marker.id)}" aria-pressed="${active}" title="${esc(active ? (mag06[1] || '') : (mag06[2] || ''))}">${active ? icon('check') + '已装载' : '装载'}</button>`}</div>
@@ -5500,19 +6127,21 @@
   function renderMarkerOfficialLinkList() {
     const state = ui.markerDialog;
     if (!state || state.kind !== 'link') return '';
-    const owner = pathGet(current, state.path);
-    const existing = new Set((Array.isArray(owner) ? owner : []).map(grant => grant.officialSkillId).filter(Boolean));
+    const bound = skillsGrantedBy(current, state.ownerKind, state.markerId);
+    const existing = new Set(bound.map(skill => skill.officialSkillId).filter(Boolean));
+    const hasReusable = id => current.skills.some(skill => !skill.grantedBy && skill.professionCode === 'mofa' && skill.officialSkillId === id);
     const terms = searchTerms(state.query);
     const items = officialLibrary.items.filter(item => item.professionCode === 'mofa' && terms.every(term => officialSearchHaystack(item).includes(term)));
     if (!items.length) return `<div class="marker-link-empty">${icon('search')}<span>${officialLibrary.items.some(item => item.professionCode === 'mofa') ? '没有匹配的官方魔法师法术，试试更短的关键词。' : '官方技能库里目前没有魔法师法术。'}</span></div>`;
     return items.map(item => {
       const already = existing.has(item.id);
+      const reusable = !already && hasReusable(item.id);
       const checked = already || state.selected.includes(item.id);
-      return `<label class="marker-link-option ${already ? 'is-existing' : ''} ${checked ? 'is-selected' : ''}" title="${already ? '这个标志物已经链接过该官方法术' : '点击勾选或取消'}">
+      return `<label class="marker-link-option ${already ? 'is-existing' : ''} ${checked ? 'is-selected' : ''}" title="${already ? '这个技能已经绑定到当前来源' : reusable ? '已有同源未绑定技能，确认后直接绑定' : '点击勾选或取消'}">
         <input type="checkbox" data-marker-official-id="${esc(item.id)}" ${checked ? 'checked' : ''} ${already ? 'disabled' : ''}>
         <span class="marker-link-tick" aria-hidden="true">${icon('check')}</span>
         <span class="marker-link-copy"><strong>${esc(item.name)}</strong><small>${esc((item.tags || []).slice(0, 5).join(' · ') || '官方魔法')}</small></span>
-        <span class="marker-link-state">${already ? '已在此栏' : checked ? '已选择' : '选择'}</span>
+        <span class="marker-link-state">${already ? '已绑定此来源' : checked ? '已选择' : reusable ? '已有未绑定·直接绑定' : '选择'}</span>
       </label>`;
     }).join('');
   }
@@ -5596,7 +6225,7 @@
       }
       const linkFootParts = (uiCopy('MAG-15', 0, { 数量: '\u0001' }).split('\n')[4] || '').split('\u0001');
       dialog.innerHTML = `<div class="modal-card marker-dialog-card">
-        <div class="modal-head"><div><p class="eyebrow">LINK OFFICIAL SPELLS · 链接官方技能库</p><h2>${esc(uiLabel('UI-SK-LINK-TITLE', '从官方技能库链接一个或多个法术'))}</h2><p>${esc(copyLine('MAG-15', 3))}</p></div><button type="button" class="icon-btn" data-action="close-dialog" aria-label="${esc(uiLabel('UI-BTN-CLOSE', '关闭'))}">${icon('close')}</button></div>
+        <div class="modal-head"><div><p class="eyebrow">FROM OFFICIAL LIBRARY · 从官方技能库添加</p><h2>${esc(uiLabel('UI-SK-LINK-TITLE', '从官方技能库添加一个或多个法术'))}</h2><p>${esc(copyLine('MAG-15', 3))}</p></div><button type="button" class="icon-btn" data-action="close-dialog" aria-label="${esc(uiLabel('UI-BTN-CLOSE', '关闭'))}">${icon('close')}</button></div>
         <div class="modal-body marker-link-body">${content}</div>
         <div class="modal-foot"><span class="skill-foot-note">${icon('info')}${esc(linkFootParts[0] || '')}<b id="markerLinkCount">${selectedCount}</b>${esc(linkFootParts[1] || '')}</span><div class="marker-dialog-foot-actions"><button type="button" class="btn btn-ghost btn-sm" data-action="close-dialog">${esc(uiLabel('UI-BTN-CANCEL', '取消'))}</button><button type="button" class="btn btn-primary btn-sm" data-action="confirm-marker-link" ${officialLibrary.loaded && selectedCount > 0 ? '' : 'disabled'}>${icon('plus')}${esc(uiLabel('UI-SK-LINK-BTN', '链接所选法术'))}</button></div></div>
       </div>`;
@@ -5615,9 +6244,11 @@
     dialog.innerHTML = '';
   }
 
-  function openMarkerParseDialog(path) {
-    if (!Array.isArray(pathGet(current, path))) return;
-    ui.markerDialog = { kind: 'paste', path, text: '', draft: null, warnings: [] };
+  function openMarkerSpellDialog(ownerKind, markerId = '') {
+    const binding = grantedByFor(ownerKind, markerId);
+    const owner = binding ? grantedSkillOwner(current, { grantedBy: binding }) : null;
+    if (!binding || !owner) return;
+    ui.markerDialog = { kind: 'paste', ownerKind: owner.kind, markerId: owner.markerId, text: '', draft: null, warnings: [] };
     renderMarkerDialog();
     const dialog = $('#markerDialog');
     if (!dialog.open) dialog.showModal();
@@ -5634,9 +6265,11 @@
     requestAnimationFrame(() => $('#markerRawMarkerPaste')?.focus());
   }
 
-  function openMarkerLinkDialog(path) {
-    if (!Array.isArray(pathGet(current, path))) return;
-    ui.markerDialog = { kind: 'link', path, query: '', selected: [] };
+  function openMarkerOfficialDialog(ownerKind, markerId = '') {
+    const binding = grantedByFor(ownerKind, markerId);
+    const owner = binding ? grantedSkillOwner(current, { grantedBy: binding }) : null;
+    if (!binding || !owner) return;
+    ui.markerDialog = { kind: 'link', ownerKind: owner.kind, markerId: owner.markerId, query: '', selected: [] };
     renderMarkerDialog();
     const dialog = $('#markerDialog');
     if (!dialog.open) dialog.showModal();
@@ -5696,8 +6329,8 @@
       const markerCap = magicMarkerCapacityFor(c);
       const markerCount = equippedMarkerCount(c);
       const overMarkers = markerCount > markerCap;
-      const allExtras = allGrantedSpellEntries(c).length;
-      const activeExtras = activeGrantedSpellEntries(c).length;
+      const allExtras = ((c && c.skills) || []).filter(skill => grantedSkillOwner(c, skill)).length;
+      const activeExtras = ((c && c.skills) || []).filter(skill => { const owner = grantedSkillOwner(c, skill); return owner && owner.ownerActive; }).length;
       if (over) warnings.push(uiCopy('LD-08', 0, { 已装配: active, 上限: limit }));
       if (overMarkers) warnings.push(uiCopy('LD-09', 0, { 已装载: markerCount, 上限: markerCap }));
       const bonusStepper = `<span class="smp-stepper magic-bonus-stepper" title="法术位加值可自行填写，不再固定为底板预设值"><button type="button" class="smp-step" data-action="adjust-magic-bonus" data-delta="-1" title="减少法术位加值" aria-label="减少法术位加值" ${bonus <= 0 ? 'disabled' : ''}>−</button><label class="smp-bonus-field" for="magicBonusInput"><span>法术位加值</span><input id="magicBonusInput" class="smp-bonus-input" type="number" min="0" max="99" step="1" inputmode="numeric" value="${esc(bonus)}" aria-label="法术基盘提供的额外法术位加值，0 到 99"><small>点</small></label><button type="button" class="smp-step" data-action="adjust-magic-bonus" data-delta="1" title="增加法术位加值" aria-label="增加法术位加值" ${bonus >= 99 ? 'disabled' : ''}>＋</button></span>`;
@@ -5775,6 +6408,12 @@
     if (options.embedded) return rulesBody;
     const coreName = current.profile && current.profile.cls && CLASS_BY_NAME[current.profile.cls] ? CLASS_BY_NAME[current.profile.cls].coreName : '';
     const coreField = `<div class="class-core-free"><textarea class="textarea textarea-auto" data-bind="classCore.description" aria-label="职业核心自由说明" placeholder="${esc(uiCopy('CC-02', coreName ? 0 : 1, { 核心名: coreName }))}">${esc(current.classCore.description || '')}</textarea>${helpDetails('CC-01', { className: 'ui-help-inline ui-help-free', title: '查看职业核心说明' })}</div>`;
+    if (options.alwaysOpen) {
+      return `${warningHtml}<section class="panel class-core class-core-expanded" data-class-core aria-label="职业核心">
+        <div class="class-core-summary class-core-summary-static"><span class="class-core-mark">${icon('bookmark')}</span><span class="class-core-heading">${esc(uiLabel('UI-SK-CORE-TITLE', '职业核心'))}${coreName ? ' · ' + esc(coreName) : ''}</span><span class="class-core-current">${esc(title)}</span></div>
+        <div class="class-core-body">${rulesBody}${coreField}</div>
+      </section>`;
+    }
     return `${warningHtml}<details class="panel class-core" id="classCorePanel" data-class-core ${ui.classCoreOpen ? 'open' : ''}>
       <summary class="class-core-summary"><span class="class-core-mark">${icon('bookmark')}</span><span class="class-core-heading">${esc(uiLabel('UI-SK-CORE-TITLE', '职业核心'))}${coreName ? ' · ' + esc(coreName) : ''}</span><span class="class-core-current">${esc(title)}</span><span class="class-core-chevron" aria-hidden="true">${icon('chevron')}</span></summary>
       <div class="class-core-body">${rulesBody}${coreField}</div>
@@ -5794,9 +6433,15 @@
       ? `找到 <strong>${visible.length}</strong> 项${has ? ` / 共 ${has} 项` : ''}`
       : `共 <strong>${has}</strong> 项技能`;
     const terms = searchTerms(ui.skillQuery);
-    return `<section class="page page-skills">
-      ${pageHead(uiLabel('UI-SK-PAGE-EYEBROW', 'SKILL LIST'), uiLabel('UI-SK-PAGE-TITLE', '技能列表'), 'PG-01', `<button type="button" class="btn btn-primary" data-action="add-skill">${icon('plus')}${esc(uiLabel('UI-SK-ADD', '添加技能'))}</button>`)}
-      <div class="skills-workbench mobile-pane-${pane}">
+    const isMage = Boolean(current.profile && current.profile.cls === '魔法师');
+    const activeTab = ui.skillsTab === 'core' ? 'core' : 'list';
+    const warningsHtml = renderSkillRulesPanel({ warningsOnly: true });
+    const coreCount = isMage ? `${equippedMarkerCount(current)}/${magicMarkerCapacityFor(current)}` : '';
+    const tabsHtml = `<div class="skills-tabs" role="tablist" aria-label="技能页分页">
+      <button type="button" class="skills-tab ${activeTab === 'list' ? 'is-active' : ''}" role="tab" aria-selected="${activeTab === 'list'}" data-action="switch-skills-tab" data-tab="list">${icon('skills')}<span class="skills-tab-label">技能列表</span><em class="skills-tab-count">${has} 项</em></button>
+      <button type="button" class="skills-tab ${activeTab === 'core' ? 'is-active' : ''}" role="tab" aria-selected="${activeTab === 'core'}" data-action="switch-skills-tab" data-tab="core">${icon('bookmark')}<span class="skills-tab-label">职业核心${coreName ? ' · ' + esc(coreName) : ''}</span>${coreCount ? `<em class="skills-tab-count">${esc(coreCount)}</em>` : ''}${warningsHtml ? '<span class="skills-tab-warn" title="存在待处理规则提醒">!</span>' : ''}</button>
+    </div>`;
+    const listPage = `${warningsHtml}<div class="skills-workbench mobile-pane-${pane}">
         <aside class="skill-list-panel" aria-label="技能列表与搜索">
           <div class="skill-search">${icon('search')}<input id="skillSearch" type="search" placeholder="${esc(uiCopy('PG-02'))}" value="${esc(ui.skillQuery)}" aria-label="搜索技能" autocomplete="off" spellcheck="false" autofocus><button type="button" class="search-clear" id="skillSearchClear" data-action="clear-skill-search" aria-label="清除搜索与筛选" ${ui.skillQuery || (ui.skillFilter && ui.skillFilter !== 'all') ? '' : 'hidden'}>${icon('close')}</button><kbd>Ctrl K</kbd></div>
           <div class="skill-filter-scroll" id="skillFilters" role="group" aria-label="按收藏或标签筛选">${renderSkillFilters()}</div>
@@ -5804,12 +6449,14 @@
           <div class="skill-list" id="skillList" aria-live="polite">${skillList}</div>
         </aside>
         <section class="skill-detail-panel" id="skillDetail" aria-label="技能详情">${detail}</section>
-      </div>
-      ${current.profile && current.profile.cls === '魔法师' ? `<div class="class-core-wrap magic-class-core">${renderSkillRulesPanel({ warningsOnly: true })}
-        <details class="panel class-core" id="magicClassCore" data-class-core ${ui.classCoreOpen ? 'open' : ''}>
-          <summary class="class-core-summary"><span class="class-core-mark">${icon('bookmark')}</span><span class="class-core-heading">${esc(uiLabel('UI-SK-CORE-SUMMARY', '职业核心 · 法术基盘'))}</span><span class="class-core-current">${esc(clsMeta ? clsMeta.coreName : '')}</span><span class="class-core-chevron" aria-hidden="true">${icon('chevron')}</span></summary>
-          <div class="class-core-body">${renderSkillRulesPanel({ embedded: true })}${renderMagicKitPanel()}</div>
-        </details></div>` : renderSkillRulesPanel()}
+      </div>`;
+    const corePage = isMage
+      ? `<div class="skills-core-page" data-class-core>${renderSkillRulesPanel({ embedded: true })}${renderMagicKitPanel()}</div>`
+      : `<div class="skills-core-page" data-class-core>${renderSkillRulesPanel({ alwaysOpen: true })}</div>`;
+    return `<section class="page page-skills">
+      ${pageHead(uiLabel('UI-SK-PAGE-EYEBROW', 'SKILL LIST'), uiLabel('UI-SK-PAGE-TITLE', '技能列表'), 'PG-01', `<button type="button" class="btn btn-primary" data-action="add-skill">${icon('plus')}${esc(uiLabel('UI-SK-ADD', '添加技能'))}</button>`)}
+      ${tabsHtml}
+      ${activeTab === 'core' ? corePage : listPage}
     </section>`;
   }
 
@@ -5851,13 +6498,8 @@
   }
 
   function renderOfficialSkillFields(item, def, terms) {
-    const parts = [];
-    let meta = [];
-    const flushMeta = () => {
-      if (!meta.length) return;
-      parts.push(`<dl class="item-spec-grid skill-spec-grid">${meta.map(cell => `<div><dt>${esc(cell.label)}</dt><dd>${highlight(cell.value, terms)}</dd></div>`).join('')}</dl>`);
-      meta = [];
-    };
+    const meta = [];
+    const body = [];
     def.fields.forEach(field => {
       const value = officialSkillFieldText(item, field);
       if (!value) return;
@@ -5866,19 +6508,18 @@
         meta.push({ label: field.label || field.key, value });
         return;
       }
-      flushMeta();
       const label = field.label || field.key;
       if (field.role === 'description') {
-        parts.push(`<section class="item-copy-section skill-desc-section"><h3>${icon('scroll')}${esc(label)}</h3><p>${highlight(value, terms)}</p></section>`);
+        body.push(`<section class="item-copy-section skill-desc-section"><h3>${icon('scroll')}${esc(label)}</h3><p>${highlight(value, terms)}</p></section>`);
       } else if (field.role === 'notes') {
-        parts.push(`<section class="item-copy-section skill-note-section"><h3>${icon('bookmark')}${esc(label)}</h3><p>${highlight(value, terms)}</p></section>`);
+        body.push(`<section class="item-copy-section skill-note-section"><h3>${icon('bookmark')}${esc(label)}</h3><p>${highlight(value, terms)}</p></section>`);
       } else {
-        parts.push(`<section class="item-copy-section item-effect-section skill-effect-section"><h3>${icon('spark')}${esc(label)}</h3><div class="item-effect-text">${highlight(value, terms)}</div></section>`);
+        body.push(`<section class="item-copy-section item-effect-section skill-effect-section"><h3>${icon('spark')}${esc(label)}</h3><div class="item-effect-text">${highlight(value, terms)}</div></section>`);
       }
     });
-    flushMeta();
+    const metaHtml = meta.length ? `<dl class="item-spec-grid skill-spec-grid">${meta.map(cell => `<div><dt>${esc(cell.label)}</dt><dd>${highlight(cell.value, terms)}</dd></div>`).join('')}</dl>` : '';
     const emptyText = uiCopyLine('SK-02', 6);
-    return `<div class="skill-structured-detail">${parts.join('') || (emptyText ? `<div class="library-effect">${esc(emptyText)}</div>` : '')}</div>`;
+    return `<div class="skill-structured-detail">${metaHtml + body.join('') || (emptyText ? `<div class="library-effect">${esc(emptyText)}</div>` : '')}</div>`;
   }
 
   function officialSearchHaystack(item) {
@@ -5974,11 +6615,10 @@
       const selected = item.id === ui.librarySelectedId;
       const def = getSkillProfession(item.professionCode);
       const skillType = officialSkillType(item);
-      const rawSnippet = makeSnippet(officialSkillPreviewText(item, def), terms, 46);
+      const rawSnippet = makeSnippet(officialSkillPreviewText(item, def), terms, 32);
       return `<div class="library-row ${selected ? 'active' : ''}">
         <button type="button" class="library-row-main" data-action="select-official-skill" data-id="${esc(item.id)}" aria-pressed="${selected}">
-          <span class="library-row-top"><span class="library-row-name">${highlight(item.name, terms)}</span><span class="library-row-prof">${esc(item.profession)}${skillType ? ' · ' + esc(skillType) : ''}</span></span>
-          ${item.tags.length ? `<span class="library-row-tags">${item.tags.slice(0, 4).map(tag => `<span class="skill-item-tag">${highlight(tag, terms)}</span>`).join('')}</span>` : ''}
+          <span class="library-row-top"><span class="library-row-name" title="${esc(item.name)}">${highlight(item.name, terms)}</span><span class="library-row-prof">${esc(item.profession)}${skillType ? ' · ' + esc(skillType) : ''}</span></span>
           <span class="library-row-snippet">${highlight(rawSnippet, terms)}</span>
         </button>
         <button type="button" class="library-row-add ${added ? 'added' : ''}" data-action="adopt-official-skill" data-id="${esc(item.id)}" ${added ? 'disabled' : ''} aria-label="${added ? esc(uiLabel('UI-CAT-SKILL-ADDED-TITLE', '已在当前角色技能表中')) : '把' + esc(item.name) + esc(uiLabel('UI-CAT-SKILL-ADD-TITLE', '加入当前角色技能表'))}" title="${added ? esc(uiLabel('UI-CAT-SKILL-ADDED-TITLE', '已在当前角色技能表中')) : esc(uiLabel('UI-CAT-SKILL-ADD-TITLE', '加入当前角色技能表'))}">${added ? icon('check') : icon('plus')}</button>
@@ -6271,12 +6911,11 @@
     return visible.map(item => {
       const owned = findInventoryOfficialItem(item.id);
       const selected = item.id === ui.itemSelectedId;
-      const snippet = makeSnippet(item.summary || item.effect || '', terms, 42);
+      const snippet = makeSnippet(item.summary || item.effect || '', terms, 32);
       const addLabel = owned ? `已在${owned.location === 'backpack' ? '背包' : '仓库'}` : `将「${item.name}」加入背包`;
       return `<div class="library-row item-row ${selected ? 'active' : ''}" data-item-status="${item.price.status}">
         <button type="button" class="library-row-main item-row-main" data-action="select-official-item" data-id="${esc(item.id)}" aria-pressed="${selected}">
-          <span class="library-row-top"><span class="library-row-name">${highlight(item.name, terms)}</span><span class="item-sheet-tag">${esc(itemSheetDisplay(item))}</span></span>
-          <span class="item-row-price-line"><strong class="item-row-price">${highlight(item.price.raw, terms)}</strong>${renderItemPriceBadge(item.price)}</span>
+          <span class="library-row-top"><span class="library-row-name" title="${esc(item.name)}">${highlight(item.name, terms)}</span><span class="item-sheet-tag">${esc(itemSheetDisplay(item))}</span><span class="item-row-price-line"><strong class="item-row-price">${highlight(item.price.raw, terms)}</strong>${renderItemPriceBadge(item.price)}</span></span>
           <span class="library-row-snippet">${highlight(snippet, terms)}</span>
         </button>
         <button type="button" class="library-row-add ${owned ? 'added' : ''}" data-action="adopt-official-item" data-id="${esc(item.id)}" data-location="backpack" ${owned ? 'disabled' : ''} aria-label="${esc(addLabel)}" title="${esc(addLabel)}">${owned ? icon('check') : icon('plus')}</button>
@@ -6390,6 +7029,55 @@
     if (clear) clear.hidden = true;
     if ($('#itemList')) updateItemResults(true);
     else renderRoute({ keepScroll: true });
+  }
+
+  /** 搜索框按 ↑ / ↓ 在当前可见列表里上下切选，保持焦点在输入框并滚动选中项进入视野。 */
+  function moveListSelection(kind, delta) {
+    if (kind === 'skill') {
+      const visible = getVisibleSkills();
+      if (!visible.length) return;
+      let index = visible.findIndex(row => row.id === ui.selectedSkillId);
+      if (index < 0) index = delta > 0 ? -1 : 0;
+      const next = Math.min(visible.length - 1, Math.max(0, index + delta));
+      if (visible[next].id === ui.selectedSkillId) {
+        const currentActive = $('#skillList .skill-list-item.active');
+        if (currentActive) currentActive.scrollIntoView({ block: 'nearest' });
+        return;
+      }
+      ui.selectedSkillId = visible[next].id;
+      resetSkillDetailViewState();
+      refreshSkillListOnly(true);
+      refreshSkillDetailOnly();
+      const active = $('#skillList .skill-list-item.active');
+      if (active) active.scrollIntoView({ block: 'nearest' });
+      return;
+    }
+    if (kind === 'library') {
+      const visible = getVisibleOfficialSkills();
+      if (!visible.length) return;
+      let index = visible.findIndex(item => item.id === ui.librarySelectedId);
+      if (index < 0) index = delta > 0 ? -1 : 0;
+      const next = Math.min(visible.length - 1, Math.max(0, index + delta));
+      ui.librarySelectedId = visible[next].id;
+      refreshLibraryListOnly();
+      refreshLibraryDetailOnly();
+      const active = $('#libraryList .library-row.active');
+      if (active) active.scrollIntoView({ block: 'nearest' });
+      return;
+    }
+    if (kind === 'item') {
+      const visible = getVisibleOfficialItems();
+      if (!visible.length) return;
+      let index = visible.findIndex(item => item.id === ui.itemSelectedId);
+      if (index < 0) index = delta > 0 ? -1 : 0;
+      const next = Math.min(visible.length - 1, Math.max(0, index + delta));
+      ui.itemSelectedId = visible[next].id;
+      refreshItemListOnly();
+      refreshItemDetailOnly();
+      const active = $('#itemList .library-row.active');
+      if (active) active.scrollIntoView({ block: 'nearest' });
+      return;
+    }
   }
 
   function renderOfficialItems() {
@@ -6542,6 +7230,7 @@
           <div class="custom-trait-fields">
             <div class="field"><label>效果</label><textarea class="textarea" data-bind="customTraits.${index}.effect" placeholder="${esc(tr03[1])}">${esc(trait.effect)}</textarea></div>
             <div class="field"><label>备注</label><textarea class="textarea" data-bind="customTraits.${index}.note" placeholder="${esc(tr03[2])}">${esc(trait.note)}</textarea></div>
+            <div class="field linkage-targets-field"><label>可联动强化的技能/特征（可选）</label><input class="input" type="text" maxlength="300" data-bind="customTraits.${index}.linkageTargets" value="${esc(trait.linkageTargets || '')}" placeholder="例如：拳脚、圣诞、苍蓝圣诞的静谧（留空则自动按效果文本识别）" autocomplete="off"></div>
           </div>
         </div>`).join('')}</div>`
       : `<div class="empty-state compact"><div class="empty-icon">${icon('bookmark')}</div>${customEmpty ? `<p>${esc(customEmpty)}</p>` : ''}<button type="button" class="btn btn-soft btn-sm" data-action="add-custom-trait">${icon('plus')}${esc(uiLabel('UI-TR-ADD-CUSTOM', '添加自选特性'))}</button></div>`;
@@ -7027,7 +7716,7 @@
       const bonus = magicBonusFor(current);
       const markerCap = magicMarkerCapacityFor(current);
       const markerOn = equippedMarkerCount(current);
-      const baseSpells = Array.isArray(settings.magicBaseSpells) ? settings.magicBaseSpells : [];
+      const baseSpells = skillsGrantedBy(current, 'base');
       const totalSpellSlots = classSkillLevel(current, '魔法师') + bonus;
       cards.push(`<details class="core-gear-card magic-base-gear" data-persist-open="core-gear:magic-base">
         <summary class="core-gear-summary"><span class="core-gear-summary-main"><span class="core-gear-badge">职业核心 · 双向同步</span><span class="core-gear-title">${icon('skills')}<strong>${esc(uiLabel('UI-SK-MAGIC-BASE-TITLE', '法术基盘'))}</strong><small>${esc(base.label)}</small></span></span><span class="core-gear-summary-stats">法术位加值 +${fmt(bonus)} · 普通标志物 ${markerOn} / ${markerCap} · 自带法术 ${baseSpells.length} 项</span><span class="core-gear-chevron">${icon('chevron')}</span></summary>
@@ -7039,14 +7728,14 @@
             <div class="core-gear-stat"><span>普通标志物</span><strong>${markerOn} / ${markerCap}</strong></div>
             <div class="core-gear-stat"><span>自带法术</span><strong>${baseSpells.length} 项</strong></div>
           </div>
-          ${baseSpells.length ? `<div class="core-gear-grant-list">${baseSpells.map(grant => { const view = grantedSpellView(grant); return `<button type="button" class="core-gear-grant-chip" data-action="open-grant-skill" data-id="${esc(grant.id)}" title="在技能列表中查看这条底板自带法术">${icon('scroll')}<span>${esc(view.name.trim() || '未命名法术')}</span></button>`; }).join('')}</div>` : `<div class="core-gear-empty">底板暂未记录自带法术；可在技能页解析或链接官方技能。</div>`}
+          ${baseSpells.length ? `<div class="core-gear-grant-list">${baseSpells.map(skill => `<button type="button" class="core-gear-grant-chip" data-action="open-skill" data-id="${esc(skill.id)}" title="在技能列表中查看这条底板自带法术">${icon('scroll')}<span>${esc(String(skill.name || '').trim() || '未命名法术')}</span></button>`).join('')}</div>` : `<div class="core-gear-empty">底板暂未记录自带法术；可在技能页解析或链接官方技能。</div>`}
           <div class="core-gear-actions"><button type="button" class="btn btn-soft btn-sm" data-action="go-skills">${icon('arrow')}前往技能页管理基盘</button></div>
         </div>
       </details>`);
       const markerCard = (marker, isCore) => {
         const active = isCore || marker.equipped !== false;
         const name = String(marker.name || '').trim() || (isCore ? '未命名核心标志物' : '未命名标志物');
-        const spells = Array.isArray(marker.addedSpells) ? marker.addedSpells : [];
+        const spells = skillsGrantedBy(current, isCore ? 'core' : 'marker', marker.id);
         const enhancements = Array.isArray(marker.enhancements) ? marker.enhancements : [];
         return `<details class="core-gear-card magic-marker-gear ${active ? '' : 'is-standby'}" data-persist-open="core-gear:marker:${esc(marker.id)}">
           <summary class="core-gear-summary">
@@ -7060,7 +7749,7 @@
               <div class="core-gear-stat"><span>给予法术</span><strong>${spells.length} 项</strong></div>
               <div class="core-gear-stat"><span>效果 / 增幅</span><strong>${enhancements.length} 条</strong></div>
             </div>
-            ${spells.length ? `<div class="core-gear-mini-list">${spells.map(grant => { const view = grantedSpellView(grant); return `<span class="core-gear-mini-item">${icon('scroll')}${esc(view.name.trim() || '未命名法术')}</span>`; }).join('')}</div>` : ''}
+            ${spells.length ? `<div class="core-gear-mini-list">${spells.map(skill => `<button type="button" class="core-gear-mini-item" data-action="open-skill" data-id="${esc(skill.id)}">${icon('scroll')}${esc(String(skill.name || '').trim() || '未命名法术')}</button>`).join('')}</div>` : ''}
             ${String(marker.description || '').trim() ? `<p class="core-gear-desc">${esc(marker.description)}</p>` : ''}
             <div class="core-gear-actions">
               ${isCore ? '' : `<button type="button" class="btn btn-soft btn-sm" data-action="toggle-marker-equipped" data-id="${esc(marker.id)}" aria-pressed="${active}">${active ? '卸下' : '装载'}</button>`}
@@ -7462,6 +8151,7 @@
         </div>
         ${columns.length ? `<div class="item-dyn-list" aria-label="已选栏目">${columns.map((column, columnIndex) => renderItemEditorColumnRow(item, column, columnIndex, columns.length)).join('')}</div>` : ''}
         ${renderItemAddColumnBar(columns)}
+        <div class="field linkage-targets-field"><label for="itemLinkageTargets">可联动强化的技能/特征（可选）</label><input id="itemLinkageTargets" class="input" type="text" maxlength="300" data-bind="${base}.linkageTargets" value="${esc(item.linkageTargets || '')}" placeholder="例如：拳脚、圣诞、苍蓝圣诞的静谧（留空则自动按效果文本识别）" autocomplete="off"></div>
         ${sourceHtml}
         ${legacyHtml}
         ${itemQualityDatalistHtml()}
@@ -8319,7 +9009,12 @@
     current.skills.push(skill);
     ui.skillQuery = '';
     ui.skillFilter = 'all';
+    ui.skillsTab = 'list';
     ui.selectedSkillId = skill.id;
+    ui.skillEditMode = !initial || !String(initial.name || '').trim();
+    ui.skillFormulaEditorOpen = false;
+    ui.skillShowMutedLinkages = false;
+    ui.lastDiceRoll = null;
     if (ui.mobilePane) ui.mobilePane.skills = 'detail';
     markChanged();
     const dialog = $('#skillDialog');
@@ -8366,7 +9061,12 @@
     pendingAttrEditor: null,
     skillQuery: '',
     skillFilter: 'all',
+    skillsTab: 'list',
     selectedSkillId: null,
+    skillEditMode: false,
+    skillFormulaEditorOpen: false,
+    skillShowMutedLinkages: false,
+    lastDiceRoll: null,
     statEditor: null,
     ledgerEditor: null,
     libraryQuery: '',
@@ -8377,7 +9077,6 @@
     itemPriceFilter: 'all',
     itemSelectedId: null,
     selectedMarkerId: null,
-    openGrantKeys: {},
     openInventoryItems: {},
     markerDialog: null,
     itemEditor: null,
@@ -8719,11 +9418,6 @@
     if (/^skillSettings\.magic(?:Core|Markers\.\d+)\.enhancements\.\d+\.kind$/.test(bind)) {
       renderRoute({ keepScroll: true });
     }
-    if (/^skillSettings\.(?:magicBaseSpells\.\d+|magicCore\.addedSpells\.\d+|magicMarkers\.\d+\.addedSpells\.\d+)\.(?:name|notes|fields\.)/.test(bind)) {
-      refreshSkillListOnly(true);
-      const meta = $('#skillCount');
-      if (meta) updateSkillResultMeta(getVisibleSkills());
-    }
     if (/^skills\.\d+\.(?:name|fields\.)/.test(bind) && activeRoute === 'skills') scheduleSkillEffectsRefresh();
     if (typeof target.selectionStart === 'number' && target.tagName === 'TEXTAREA') autoGrow(target);
   }
@@ -8873,6 +9567,42 @@
   function onChange(event) {
     const target = event.target;
     if (!(target instanceof Element)) return;
+    if (target.matches('[data-action="change-skill-binding"]')) {
+      const skill = current.skills.find(item => item.id === target.dataset.id);
+      if (!skill) return;
+      const value = String(target.value || '');
+      const name = String(skill.name || '').trim() || '未命名技能';
+      if (!value) {
+        delete skill.grantedBy;
+        const def = getSkillProfession(skill.professionCode);
+        if (def) {
+          const category = def.code === 'yineng' ? skillCategoryOf(skill) : 'general';
+          const capacity = equipCapacityFor(current, def.code, category);
+          const active = countEquippedSkills(current, def.code, category);
+          if (capacity !== null && active >= capacity) skill.equipped = false;
+        }
+        markChanged();
+        renderRoute({ keepScroll: true });
+        toast('已解除绑定，转为普通技能', 'success', 3200);
+        return;
+      }
+      const colon = value.indexOf(':');
+      const kind = colon >= 0 ? value.slice(0, colon) : value;
+      const markerId = colon >= 0 ? value.slice(colon + 1) : '';
+      const binding = grantedByFor(kind, markerId);
+      const owner = binding ? grantedSkillOwner(current, { grantedBy: binding }) : null;
+      if (!binding || !owner) {
+        toast('所选的法术基盘或标志物已不存在，请重新选择。', 'error', 3600);
+        renderRoute({ keepScroll: true });
+        return;
+      }
+      skill.grantedBy = binding;
+      skill.equipped = true;
+      markChanged();
+      renderRoute({ keepScroll: true });
+      toast(`已将「${name}」绑定到「${owner.ownerName}」，不占法术位。`, 'success', 3200);
+      return;
+    }
     if (target.id === 'cloudShareIncludeGallery') {
       if (ui.cloud.share) ui.cloud.share.includeGallery = target.checked;
       return;
@@ -9043,7 +9773,6 @@
       }
     }
     if (target.matches('[data-bind][data-marker-rerender="true"]')) renderRoute({ keepScroll: true });
-    else if (target.matches('[data-bind]') && /^skillSettings\.(?:magicBaseSpells\.\d+|magicCore\.addedSpells\.\d+|magicMarkers\.\d+\.addedSpells\.\d+)\./.test(target.dataset.bind || '')) renderRoute({ keepScroll: true });
     else if (target.matches('[data-bind]') && /^skills\.\d+\.(?:name|fields\.特征)$/.test(target.dataset.bind || '') && current.profile && current.profile.cls === '魔法师') refreshSkillDetailOnly();
   }
 
@@ -9542,7 +10271,9 @@
     if (action === 'open-skill') {
       ui.skillQuery = '';
       ui.skillFilter = 'all';
+      ui.skillsTab = 'list';
       ui.selectedSkillId = element.dataset.id || null;
+      resetSkillDetailViewState();
       return go('skills', { focusSelector: '.skill-title-input' });
     }
     if (action === 'add-skill') {
@@ -9558,6 +10289,43 @@
     if (action === 'open-skill-parse') {
       const mode = element.dataset.mode === 'apply' ? 'apply' : 'create';
       openSkillParseDialog({ mode, skillId: element.dataset.id || null, code: element.dataset.profession || '' });
+      return;
+    }
+    if (action === 'switch-skills-tab') {
+      ui.skillsTab = element.dataset.tab === 'core' ? 'core' : 'list';
+      renderRoute({ keepScroll: false });
+      return;
+    }
+    if (action === 'save-linkage-summary' || action === 'reset-linkage-summary') {
+      const linkageId = element.dataset.linkageId || '';
+      const row = getSelectedRow();
+      if (!row || !linkageId) return;
+      if (action === 'reset-linkage-summary') {
+        const map = current.linkageSummaries && typeof current.linkageSummaries === 'object' && !Array.isArray(current.linkageSummaries) ? current.linkageSummaries : null;
+        if (map && Object.prototype.hasOwnProperty.call(map, linkageId)) delete map[linkageId];
+        if (map && !Object.keys(map).length) delete current.linkageSummaries;
+        markChanged();
+        refreshSkillDetailPreservingLinkages();
+        toast('已恢复自动识别摘要', 'success', 2800);
+        return;
+      }
+      const editor = element.closest('.linkage-summary-editor');
+      const input = (editor && editor.querySelector('[data-linkage-summary-input]'))
+        || Array.from($$('#skillDetail [data-linkage-summary-input]')).find(node => node.dataset.linkageSummaryInput === linkageId);
+      const value = String(input ? input.value : '').trim().slice(0, 160);
+      const derived = computeCharacter(current);
+      const catalog = FORMULA.buildCatalog(current);
+      const linkages = collectSkillLinkagesForRow(row, derived, catalog);
+      const item = [...(linkages.grant || []), ...(linkages.specific || []), ...(linkages.global || [])].find(entry => entry && entry.id === linkageId) || null;
+      const autoSummary = item && typeof item.autoSummary === 'string' ? item.autoSummary.trim() : '';
+      const map = current.linkageSummaries && typeof current.linkageSummaries === 'object' && !Array.isArray(current.linkageSummaries) ? current.linkageSummaries : {};
+      if (!value || (autoSummary && value === autoSummary)) delete map[linkageId];
+      else map[linkageId] = value.slice(0, 160);
+      if (Object.keys(map).length) current.linkageSummaries = map;
+      else delete current.linkageSummaries;
+      markChanged();
+      refreshSkillDetailPreservingLinkages();
+      toast('已保存联动缩略描述（同来源联动已同步更新）', 'success', 2800);
       return;
     }
     if (action === 'parse-skill-raw') {
@@ -9598,6 +10366,7 @@
     }
     if (action === 'select-skill') {
       ui.selectedSkillId = element.dataset.id || null;
+      resetSkillDetailViewState();
       refreshSkillListOnly(true);
       refreshSkillDetailOnly();
       setMobilePane('skills', 'detail', true);
@@ -9618,27 +10387,26 @@
     if (action === 'toggle-favorite') {
       const row = getSelectedRow();
       if (!row) return;
-      if (row.kind === 'skill') row.skill.favorite = !row.skill.favorite;
-      else { const grant = pathGet(current, row.path); if (!grant) return; grant.favorite = grant.favorite !== true; }
+      row.skill.favorite = !row.skill.favorite;
       markChanged();
       refreshSkillListOnly(true);
       refreshSkillDetailOnly();
       return;
     }
     if (action === 'toggle-grant-equipped') {
-      const entry = allGrantedSpellEntries(current).find(item => item.grant.id === element.dataset.id);
-      if (!entry) return;
-      const name = grantedSpellView(entry.grant).name.trim() || '未命名标志物法术';
-      if (!entry.ownerActive) {
-        toast(uiCopyLine('MAG-17', 2, { 法术名: name, 标志物名: entry.ownerName }), 'error', 5200);
+      const skill = current.skills.find(item => item.id === element.dataset.id);
+      if (!skill) return;
+      const owner = grantedSkillOwner(current, skill);
+      if (!owner) return;
+      const name = String(skill.name || '').trim() || '未命名标志物法术';
+      if (!owner.ownerActive) {
+        toast(uiCopyLine('MAG-17', 2, { 法术名: name, 标志物名: owner.ownerName }), 'error', 5200);
         return;
       }
-      const grant = pathGet(current, entry.path);
-      if (!grant) return;
-      grant.equipped = grant.equipped === false;
+      skill.equipped = skill.equipped === false;
       markChanged();
       renderRoute({ keepScroll: true });
-      toast(grant.equipped ? `已置顶「${name}」。` : `已取消置顶「${name}」，记录保留。`, 'success', 2600);
+      toast(skill.equipped ? `已置顶「${name}」。` : `已取消置顶「${name}」，记录保留。`, 'success', 2600);
       return;
     }
     if (action === 'toggle-skill-equipped') {
@@ -9755,40 +10523,73 @@
       const index = isCore ? -1 : settings.magicMarkers.findIndex(marker => marker.id === id);
       if (!isCore && index < 0) return;
       const marker = isCore ? settings.magicCore : settings.magicMarkers[index];
+      const kind = isCore ? 'core' : 'marker';
       const name = marker.name.trim() || (isCore ? '未命名核心标志物' : '未命名标志物');
+      const boundCount = skillsGrantedBy(current, kind, marker.id).length;
       const ok = await confirmAction({
         title: isCore ? '移除核心标志物？' : '删除这个标志物？',
-        text: uiCopy('CF-01', 0, { 名字: name, 额外法术数量: marker.addedSpells.length, 效果数量: marker.enhancements.length }),
+        text: boundCount > 0
+          ? '该标志物当前绑定了 ' + boundCount + ' 项法术；删除标志物后这些法术不会丢失，会自动解除绑定并转为普通未装配技能。'
+          : '确定移除这个标志物吗？',
         confirmLabel: isCore ? '移除核心标志物' : '删除标志物',
       });
       if (!ok) return;
+      const unbound = unbindSkillsFor(current, kind, marker.id);
       if (isCore) settings.magicCore = null; else settings.magicMarkers.splice(index, 1);
       if (ui.selectedMarkerId === id) ui.selectedMarkerId = null;
       markChanged();
       renderRoute({ keepScroll: true });
-      toast(`已移除「${name}」`);
+      toast(`已移除「${name}」${unbound ? `，${unbound} 项法术已转为普通未装配技能` : ''}`);
       return;
     }
     if (action === 'add-marker-spell-blank') {
-      const path = element.dataset.path || '';
-      const list = pathGet(current, path);
-      if (!Array.isArray(list)) return;
-      const grant = normalizeGrantedSpell({ source: 'custom', name: '', fields: {} });
-      list.push(grant);
-      ui.openGrantKeys[`${path}.${list.length - 1}`] = true;
+      const binding = grantedByFor(element.dataset.ownerKind || '', element.dataset.markerId || '');
+      if (!binding) return;
+      const skill = makeMageSkill({ name: '', fields: {}, notes: '' }, binding, { idPrefix: 'skill' });
+      current.skills.push(skill);
       markChanged();
-      ui.selectedSkillId = grant.id;
+      ui.selectedSkillId = skill.id;
+      ui.skillsTab = 'list';
       renderRoute({ keepScroll: true });
-      toast('已添加一项空白自填法术，并放到上方技能列表；请到技能详情填写名称与八个栏目。它不占法术位。', 'success', 4000);
+      toast('已添加一项空白可编辑法术，并放到技能列表；请到技能详情填写名称与八个栏目。它不占法术位。', 'success', 4000);
       requestAnimationFrame(() => $('#skillDetail')?.scrollIntoView({ behavior: 'smooth', block: 'start' }));
       return;
     }
     if (action === 'open-marker-parse') {
-      openMarkerParseDialog(element.dataset.path || '');
+      openMarkerSpellDialog(element.dataset.ownerKind || '', element.dataset.markerId || '');
       return;
     }
     if (action === 'open-marker-link') {
-      openMarkerLinkDialog(element.dataset.path || '');
+      openMarkerOfficialDialog(element.dataset.ownerKind || '', element.dataset.markerId || '');
+      return;
+    }
+    if (action === 'bind-existing-skill') {
+      const ownerKind = element.dataset.ownerKind || '';
+      const markerId = element.dataset.markerId || '';
+      const binding = grantedByFor(ownerKind, markerId);
+      const owner = binding ? grantedSkillOwner(current, { grantedBy: binding }) : null;
+      if (!binding || !owner) return;
+      const row = element.closest('.marker-bind-existing-row');
+      const select = row ? row.querySelector('[data-bind-existing-select]') : null;
+      const skillId = select ? select.value : '';
+      const skill = current.skills.find(item => item.id === skillId);
+      if (!skill) { toast('请先在下拉框里选择一项尚未绑定的技能。', 'error', 3600); return; }
+      if (skill.grantedBy) { toast('这项技能已经绑定了来源。', 'error', 3600); return; }
+      skill.grantedBy = binding;
+      skill.equipped = true;
+      markChanged();
+      renderRoute({ keepScroll: true });
+      toast(`已将「${String(skill.name || '').trim() || '未命名技能'}」绑定到「${owner.ownerName}」。`, 'success', 3200);
+      return;
+    }
+    if (action === 'unbind-marker-skill') {
+      const skill = current.skills.find(item => item.id === element.dataset.id);
+      if (!skill || !skill.grantedBy) return;
+      delete skill.grantedBy;
+      skill.equipped = false;
+      markChanged();
+      renderRoute({ keepScroll: true });
+      toast(`已解除「${String(skill.name || '').trim() || '未命名技能'}」的绑定，转为普通未装配技能。`, 'success', 3600);
       return;
     }
     if (action === 'open-marker-raw-parse') {
@@ -9810,16 +10611,6 @@
       renderRoute({ keepScroll: true });
       openMarkerRawDialog(`skillSettings.magicMarkers.${markerIndex}`);
       if (!canEquip) toast(uiCopyLine('MAG-16', 2, { 已装载: equippedMarkerCount(current), 上限: cap }), 'success', 4800);
-      return;
-    }
-    if (action === 'open-grant-skill') {
-      const entry = allGrantedSpellEntries(current).find(item => item.grant.id === element.dataset.id);
-      if (!entry) return;
-      ui.skillQuery = '';
-      ui.skillFilter = 'all';
-      ui.selectedSkillId = entry.grant.id;
-      renderRoute({ keepScroll: true });
-      requestAnimationFrame(() => $('#skillDetail')?.scrollIntoView({ behavior: 'smooth', block: 'start' }));
       return;
     }
     if (action === 'parse-marker-original') {
@@ -9899,11 +10690,28 @@
         const kind = MAGIC_TOOLS.normalizeEnhancementKind(effect.kind);
         marker.enhancements.push(normalizeMarkerEnhancement({ id: uid('enh'), kind, target: kind === 'feature' ? String(effect.target || '').trim() : '', effect: String(effect.text || '').trim() }));
       });
+      const ownerKind = state.path === 'skillSettings.magicCore' ? 'core' : 'marker';
+      const binding = grantedByFor(ownerKind, marker.id);
+      let importedSpells = 0;
+      if (binding) {
+        for (const rawGrant of Array.isArray(draft.addedSpells) ? draft.addedSpells : []) {
+          if (!rawGrant || typeof rawGrant !== 'object' || Array.isArray(rawGrant)) continue;
+          const skill = makeMageSkill(rawGrant, binding, { keepId: true, idPrefix: 'grant' });
+          const existing = current.skills.find(item => item.id === skill.id);
+          if (existing) {
+            if (!existing.grantedBy) existing.grantedBy = binding;
+            continue;
+          }
+          current.skills.push(skill);
+          importedSpells += 1;
+        }
+      }
+      marker.addedSpells = [];
       markChanged();
       const dialog = $('#markerDialog');
       if (dialog && dialog.open) dialog.close('saved');
       renderRoute({ keepScroll: true });
-      toast(uiCopyLine('MD-03', 6, { 名称: name, 数量: pending.length }), 'success', 4600);
+      toast(uiCopyLine('MD-03', 6, { 名称: name, 数量: pending.length }) + (importedSpells ? `；并导入 ${importedSpells} 项给予法术` : ''), 'success', 4600);
       return;
     }
     if (action === 'parse-marker-raw') {
@@ -9931,21 +10739,21 @@
     if (action === 'confirm-marker-parse') {
       const state = ui.markerDialog;
       if (!state || state.kind !== 'paste' || !state.draft) return;
-      const list = pathGet(current, state.path);
-      if (!Array.isArray(list)) return;
+      const binding = grantedByFor(state.ownerKind, state.markerId);
+      if (!binding) return;
       const name = String(state.draft.name || '').trim();
       if (!name) {
         toast('请填写法术名称后再加入。', 'error', 3600);
         $('#markerDraftName')?.focus();
         return;
       }
-      const grant = normalizeGrantedSpell({ source: 'custom', name, fields: state.draft.fields, notes: '' });
-      list.push(grant);
-      ui.openGrantKeys[`${state.path}.${list.length - 1}`] = true;
+      const skill = makeMageSkill({ name, fields: state.draft.fields, notes: '' }, binding, { idPrefix: 'skill' });
+      current.skills.push(skill);
       markChanged();
       const dialog = $('#markerDialog');
       if (dialog && dialog.open) dialog.close('saved');
-      ui.selectedSkillId = grant.id;
+      ui.selectedSkillId = skill.id;
+      ui.skillsTab = 'list';
       renderRoute({ keepScroll: true });
       requestAnimationFrame(() => $('#skillDetail')?.scrollIntoView({ behavior: 'smooth', block: 'start' }));
       toast(uiCopyLine('PD-02', 4), 'success', 4200);
@@ -9971,39 +10779,6 @@
       renderRoute({ keepScroll: true });
       return;
     }
-    if (action === 'delete-marker-grant') {
-      const grantPath = element.dataset.path || '';
-      const splitAt = grantPath.lastIndexOf('.');
-      if (splitAt < 0) return;
-      const list = pathGet(current, grantPath.slice(0, splitAt));
-      const index = Number(grantPath.slice(splitAt + 1));
-      if (!Array.isArray(list) || !Number.isInteger(index) || index < 0 || index >= list.length) return;
-      const grant = list[index];
-      const view = grantedSpellView(grant);
-      const name = view.name.trim() || '未命名标志物法术';
-      const ok = await confirmAction({ title: uiLabel('UI-CONFIRM-REMOVE-MARKER-SPELL-TITLE', '移除这个标志物额外法术？'), text: grant.source === 'official' ? uiCopy('CF-02', 0, { 名字: name }) : uiCopy('CF-02', 1, { 名字: name }), confirmLabel: uiLabel('UI-CONFIRM-REMOVE-MARKER-SPELL-OK', '移除法术') });
-      if (!ok) return;
-      list.splice(index, 1);
-      ui.openGrantKeys = {};
-      if (ui.selectedSkillId === grant.id) ui.selectedSkillId = null;
-      markChanged();
-      renderRoute({ keepScroll: true });
-      toast(`已从技能列表移除「${name}」；它不再由这个标志物给予。`);
-      return;
-    }
-    if (action === 'unlink-marker-grant') {
-      const grantPath = element.dataset.path || '';
-      const grant = pathGet(current, grantPath);
-      if (!grant || grant.source !== 'official') return;
-      const view = grantedSpellView(grant);
-      grant.source = 'custom';
-      delete grant.officialSkillId;
-      ui.openGrantKeys[grantPath] = true;
-      markChanged();
-      renderRoute({ keepScroll: true });
-      toast(`「${view.name || '该法术'}」已解除官方链接并保留下当前栏目，现可直接编辑为自填副本。`, 'success', 4200);
-      return;
-    }
     if (action === 'reload-marker-library') {
       await loadOfficialLibrary(true);
       return;
@@ -10011,23 +10786,35 @@
     if (action === 'confirm-marker-link') {
       const state = ui.markerDialog;
       if (!state || state.kind !== 'link' || !officialLibrary.loaded) return;
-      const list = pathGet(current, state.path);
-      if (!Array.isArray(list)) return;
-      const existing = new Set(list.map(grant => grant.officialSkillId).filter(Boolean));
+      const binding = grantedByFor(state.ownerKind, state.markerId);
+      const owner = binding ? grantedSkillOwner(current, { grantedBy: binding }) : null;
+      if (!binding || !owner) return;
+      const existing = new Set(skillsGrantedBy(current, state.ownerKind, state.markerId).map(skill => skill.officialSkillId).filter(Boolean));
       const added = [];
       const addedIds = [];
+      let reused = 0;
       state.selected.slice().forEach(id => {
         if (existing.has(id)) return;
         const item = officialLibrary.items.find(entry => entry.id === id && entry.professionCode === 'mofa');
         if (!item) return;
-        list.push(normalizeGrantedSpell({ source: 'official', officialSkillId: item.id, name: item.name, fields: item.fields }));
-        ui.openGrantKeys[`${state.path}.${list.length - 1}`] = true;
+        const reusable = current.skills.find(skill => !skill.grantedBy && skill.professionCode === 'mofa' && skill.officialSkillId === item.id);
+        if (reusable) {
+          reusable.grantedBy = binding;
+          reusable.equipped = true;
+          reused += 1;
+          existing.add(id);
+          added.push(item.name);
+          addedIds.push(reusable.id);
+          return;
+        }
+        const skill = makeMageSkill({ name: item.name, fields: item.fields, notes: '', officialSkillId: item.id }, binding, { idPrefix: 'skill' });
+        current.skills.push(skill);
         existing.add(id);
         added.push(item.name);
-        addedIds.push(list[list.length - 1].id);
+        addedIds.push(skill.id);
       });
       if (!added.length) {
-        toast(uiCopyLine('MAG-16', 7), 'error', 3600);
+        toast('这些官方法术已绑定到当前来源，或尚未选择要添加的法术。', 'error', 3600);
         return;
       }
       markChanged();
@@ -10036,7 +10823,7 @@
       if (addedIds.length) ui.selectedSkillId = addedIds[0];
       renderRoute({ keepScroll: true });
       requestAnimationFrame(() => $('#skillDetail')?.scrollIntoView({ behavior: 'smooth', block: 'start' }));
-      toast(uiCopyLine('MAG-16', 8, { 数量: added.length, 名单: added.join('、') }), 'success', 4800);
+      toast(`已为「${owner.ownerName}」准备 ${added.length} 项可编辑法术${reused ? `（其中 ${reused} 项复用了已有未绑定技能）` : ''}：${added.join('、')}`, 'success', 4800);
       return;
     }
     if (action === 'adjust-terminal-slots') {
@@ -10107,10 +10894,85 @@
       toast(`已删除「${name}」`);
       return;
     }
+    if (action === 'toggle-skill-edit') {
+      ui.skillEditMode = !ui.skillEditMode;
+      if (!ui.skillEditMode) ui.skillFormulaEditorOpen = false;
+      refreshSkillDetailOnly();
+      if (ui.skillEditMode) {
+        requestAnimationFrame(() => {
+          const target = $('#skillDetail .skill-title-input:not([readonly])') || $('#skillDetail [data-bind$=".linkageTargets"]') || $('#skillDetail textarea') || $('#skillDetail input');
+          if (target) target.focus();
+        });
+      }
+      return;
+    }
+    if (action === 'toggle-skill-formula-editor') {
+      ui.skillFormulaEditorOpen = !ui.skillFormulaEditorOpen;
+      refreshSkillDetailOnly();
+      return;
+    }
+    if (action === 'copy-dice-command') {
+      const command = element.dataset.command || '';
+      if (!command) return;
+      const copied = await copyText(command);
+      toast(copied ? `已复制骰子指令：${command}` : uiCopy('GEN-02'), copied ? 'success' : 'error', 2800);
+      return;
+    }
+    if (action === 'roll-skill-dice') {
+      const key = element.dataset.rollKey || 'calc';
+      const expr = element.dataset.rollExpr || '';
+      const label = element.dataset.rollLabel || '技能算式';
+      if (!DICE_TOOLS.evaluateDiceExpression || !DICE_TOOLS.rollDiceResult) {
+        toast('骰子结算模块未加载。', 'error', 3600);
+        return;
+      }
+      const derived = computeCharacter(current);
+      const catalog = FORMULA.buildCatalog(current);
+      const evaluated = DICE_TOOLS.evaluateDiceExpression(expr, catalog, FORMULA, derived.referenceValues);
+      if (!evaluated || !evaluated.ok) {
+        toast(`无法掷骰：${(evaluated && evaluated.error) || '算式无法计算'}`, 'error', 3600);
+        return;
+      }
+      const rolled = DICE_TOOLS.rollDiceResult(evaluated);
+      ui.lastDiceRoll = { key, label, expr, ...rolled };
+      refreshSkillDetailPreservingLinkages();
+      return;
+    }
+    if (action === 'copy-roll-result') {
+      const roll = ui.lastDiceRoll;
+      if (!roll) return;
+      const row = getSelectedRow();
+      const skillName = row ? String((row.skill && row.skill.name) || '').trim() || (row.owner ? '未命名法术' : '未命名技能') : '技能';
+      const command = roll.command || `.r ${String(roll.display || roll.expr || '').replace(/\s+/g, '')}`;
+      const text = `【${skillName} · ${roll.label || '结算'}】${command} = ${fmt(num(roll.total))}`;
+      const copied = await copyText(text);
+      toast(copied ? '已复制掷骰结果。' : uiCopy('GEN-02'), copied ? 'success' : 'error', 2800);
+      return;
+    }
+    if (action === 'toggle-mute-linkage') {
+      const row = getSelectedRow();
+      const linkageId = element.dataset.linkageId || '';
+      if (!row || !linkageId) return;
+      const target = row.skill;
+      if (!target) return;
+      const list = Array.isArray(target.mutedLinkages) ? target.mutedLinkages.slice() : [];
+      const hiding = !list.includes(linkageId);
+      const next = hiding ? Array.from(new Set(list.concat(linkageId))).slice(0, 80) : list.filter(id => id !== linkageId);
+      if (next.length) target.mutedLinkages = next; else delete target.mutedLinkages;
+      markChanged();
+      refreshSkillDetailOnly();
+      toast(hiding ? '已在此技能隐藏该联动。' : '已恢复显示该联动。', 'success', 2400);
+      return;
+    }
+    if (action === 'toggle-show-muted-linkages') {
+      ui.skillShowMutedLinkages = !ui.skillShowMutedLinkages;
+      refreshSkillDetailOnly();
+      return;
+    }
     if (action === 'copy-skill') {
       const row = getSelectedRow();
       if (!row) return;
-      const text = row.kind === 'skill' ? skillCopyText(row.skill) : `【法术基盘额外法术 · ${row.entry.ownerName}】\n${skillCopyText(row.skill)}`;
+      const text = row.owner ? `【法术基盘额外法术 · ${row.owner.ownerName}】\n${skillCopyText(row.skill)}` : skillCopyText(row.skill);
       const copied = await copyText(text);
       toast(copied ? '已复制技能内容与个人备注' : uiCopy('GEN-02'), copied ? 'success' : 'error');
       return;
@@ -11168,7 +12030,7 @@
       resetMobileViewState();
       store.activeId = created.id;
       rememberActiveId();
-      ui.selectedSkillId = null; ui.skillQuery = ''; ui.skillFilter = 'all'; ui.selectedAttr = 'strength'; ui.statEditor = null; ui.ledgerEditor = null; ui.selectedMarkerId = null; ui.openGrantKeys = {}; ui.markerDialog = null; ui.itemEditor = null;
+      ui.selectedSkillId = null; ui.skillQuery = ''; ui.skillFilter = 'all'; ui.selectedAttr = 'strength'; ui.statEditor = null; ui.ledgerEditor = null; ui.selectedMarkerId = null; ui.markerDialog = null; ui.itemEditor = null;
       setSaveState('saved');
       const dialog = $('#charDialog'); if (dialog && dialog.open) dialog.close();
       go('profile', { focusBind: 'profile.name' });
@@ -11186,7 +12048,7 @@
       ui.starterGearExpanded = false;
       resetMobileViewState();
       rememberActiveId();
-      ui.selectedSkillId = null; ui.skillQuery = ''; ui.skillFilter = 'all'; ui.statEditor = null; ui.ledgerEditor = null; ui.selectedMarkerId = null; ui.openGrantKeys = {}; ui.markerDialog = null; ui.itemEditor = null;
+      ui.selectedSkillId = null; ui.skillQuery = ''; ui.skillFilter = 'all'; ui.statEditor = null; ui.ledgerEditor = null; ui.selectedMarkerId = null; ui.markerDialog = null; ui.itemEditor = null;
       const dialog = $('#charDialog'); if (dialog && dialog.open) dialog.close();
       setSaveState('saved');
       go('overview');
@@ -11212,7 +12074,7 @@
       ui.starterGearExpanded = false;
       resetMobileViewState();
       rememberActiveId();
-      ui.selectedSkillId = null; ui.skillQuery = ''; ui.skillFilter = 'all'; ui.statEditor = null; ui.ledgerEditor = null; ui.selectedMarkerId = null; ui.openGrantKeys = {}; ui.markerDialog = null; ui.itemEditor = null;
+      ui.selectedSkillId = null; ui.skillQuery = ''; ui.skillFilter = 'all'; ui.statEditor = null; ui.ledgerEditor = null; ui.selectedMarkerId = null; ui.markerDialog = null; ui.itemEditor = null;
       setSaveState('saved');
       const dialog = $('#charDialog'); if (dialog && dialog.open) dialog.close();
       go('overview');
@@ -11247,7 +12109,7 @@
       }
       store.activeId = current.id;
       rememberActiveId();
-      ui.selectedSkillId = null; ui.skillQuery = ''; ui.skillFilter = 'all'; ui.statEditor = null; ui.ledgerEditor = null; ui.selectedMarkerId = null; ui.openGrantKeys = {}; ui.markerDialog = null; ui.itemEditor = null;
+      ui.selectedSkillId = null; ui.skillQuery = ''; ui.skillFilter = 'all'; ui.statEditor = null; ui.ledgerEditor = null; ui.selectedMarkerId = null; ui.markerDialog = null; ui.itemEditor = null;
       setSaveState('saved');
       if (wasCurrent) {
         const dialog = $('#charDialog'); if (dialog && dialog.open) dialog.close();
@@ -11412,7 +12274,7 @@
       resetMobileViewState();
       store.activeId = imported.id;
       rememberActiveId();
-      ui.selectedSkillId = null; ui.skillQuery = ''; ui.skillFilter = 'all'; ui.selectedAttr = 'strength'; ui.statEditor = null; ui.ledgerEditor = null; ui.selectedMarkerId = null; ui.openGrantKeys = {}; ui.markerDialog = null; ui.itemEditor = null;
+      ui.selectedSkillId = null; ui.skillQuery = ''; ui.skillFilter = 'all'; ui.selectedAttr = 'strength'; ui.statEditor = null; ui.ledgerEditor = null; ui.selectedMarkerId = null; ui.markerDialog = null; ui.itemEditor = null;
       setSaveState('saved');
       let restoredImages = 0;
       let restoredAvatar = false;
@@ -11550,7 +12412,7 @@
       resetMobileViewState();
       store.activeId = imported.id;
       rememberActiveId();
-      ui.selectedSkillId = null; ui.skillQuery = ''; ui.skillFilter = 'all'; ui.selectedAttr = 'strength'; ui.statEditor = null; ui.ledgerEditor = null; ui.selectedMarkerId = null; ui.openGrantKeys = {}; ui.markerDialog = null; ui.itemEditor = null;
+      ui.selectedSkillId = null; ui.skillQuery = ''; ui.skillFilter = 'all'; ui.selectedAttr = 'strength'; ui.statEditor = null; ui.ledgerEditor = null; ui.selectedMarkerId = null; ui.markerDialog = null; ui.itemEditor = null;
       setSaveState('saved');
       updateChrome();
       const charDialog = $('#charDialog'); if (charDialog && charDialog.open) charDialog.close();
@@ -11773,7 +12635,7 @@
   // 版本、热更新检查与版本管理弹窗
   // ------------------------------------------------------------------------
 
-  const APP_VERSION = (typeof window.SHIXI_APP_VERSION === 'string' && window.SHIXI_APP_VERSION.trim()) || '0.4.1';
+  const APP_VERSION = (typeof window.SHIXI_APP_VERSION === 'string' && window.SHIXI_APP_VERSION.trim()) || '0.5.0';
 
   function baseAppVersion() {
     return String(APP_VERSION).split('+')[0] || APP_VERSION;
@@ -12567,7 +13429,7 @@
       resetMobileViewState();
       store.activeId = imported.id;
       rememberActiveId();
-      ui.selectedSkillId = null; ui.skillQuery = ''; ui.skillFilter = 'all'; ui.selectedAttr = 'strength'; ui.statEditor = null; ui.ledgerEditor = null; ui.selectedMarkerId = null; ui.openGrantKeys = {}; ui.markerDialog = null; ui.itemEditor = null;
+      ui.selectedSkillId = null; ui.skillQuery = ''; ui.skillFilter = 'all'; ui.selectedAttr = 'strength'; ui.statEditor = null; ui.ledgerEditor = null; ui.selectedMarkerId = null; ui.markerDialog = null; ui.itemEditor = null;
       setSaveState('saved');
       let restoredImages = 0;
       let restoredAvatar = false;
@@ -12912,7 +13774,11 @@
     if (!RUNTIME.ready) { toast('角色卡后端尚未连接，暂时无法发布。', 'error', 4200); return; }
     let draft = null;
     if (kind === 'skill') {
-      const skill = (current.skills || []).find(item => item.id === sourceRef);
+      let skill = (current.skills || []).find(item => item.id === sourceRef);
+      if (!skill) {
+        const row = getUnifiedSpellRows(current).find(item => item.id === sourceRef);
+        skill = row ? row.skill : null;
+      }
       if (!skill) { toast('没有找到这项技能。', 'error', 3600); return; }
       draft = buildWorkshopDraftFromSkill(skill);
     } else if (kind === 'item') {
@@ -13970,7 +14836,8 @@
   function readonlyGrantedStatus(entry) {
     if (!entry) return '';
     if (!entry.ownerActive) return '未装载';
-    if (entry.grant && entry.grant.equipped === false) return '未装配';
+    const spell = entry.grant || entry.skill;
+    if (spell && spell.equipped === false) return '未装配';
     return '';
   }
 
@@ -14009,6 +14876,28 @@
     }
     const other = fields.find(pair => pair.key !== '特征');
     return (other && other.value) || notes || '';
+  }
+
+  /** 旧云端快照兜底：仅当请求方仍未迁移旧数组时使用；调用方按 id 去重。 */
+  function legacyGrantedSpellEntries(card) {
+    const settings = card && card.skillSettings && typeof card.skillSettings === 'object' ? card.skillSettings : {};
+    const out = [];
+    for (const grant of Array.isArray(settings.magicBaseSpells) ? settings.magicBaseSpells : []) {
+      if (grant && typeof grant === 'object') out.push({ grant, ownerKind: 'base', ownerId: 'base', ownerName: '法术基盘底板', ownerActive: true });
+    }
+    const core = settings.magicCore && typeof settings.magicCore === 'object' ? settings.magicCore : null;
+    if (core) {
+      for (const grant of Array.isArray(core.addedSpells) ? core.addedSpells : []) {
+        if (grant && typeof grant === 'object') out.push({ grant, ownerKind: 'core', ownerId: core.id, ownerName: String(core.name || '').trim() || '核心标志物', ownerActive: true });
+      }
+    }
+    for (const marker of Array.isArray(settings.magicMarkers) ? settings.magicMarkers : []) {
+      if (!marker || typeof marker !== 'object') continue;
+      for (const grant of Array.isArray(marker.addedSpells) ? marker.addedSpells : []) {
+        if (grant && typeof grant === 'object') out.push({ grant, ownerKind: 'marker', ownerId: marker.id, ownerName: String(marker.name || '').trim() || '未命名标志物', ownerActive: marker.equipped !== false });
+      }
+    }
+    return out;
   }
 
   function readonlySkillBodyHtml(entry) {
@@ -14056,15 +14945,24 @@
     const lvl = parseLevel(profile.level || share.level);
     const meta = [cls || '尚未选择职业', lvl ? 'Lv.' + lvl : '未定级'].join(' · ');
     const partySkills = Array.isArray(card.skills) ? card.skills.filter(skill => skill && typeof skill === 'object') : [];
-    const partySkillEntries = partySkills.map(skill => ({
-      name: String(skill.name || '').trim() || '未命名技能',
-      hint: skill.equipped === false ? uiLabel('UI-ROSTER-UNEQUIPPED', '未装配') : '',
-      grant: false,
-    }));
-    allGrantedSpellEntries(card).forEach(entry => {
-      const view = grantedSpellView(entry.grant || {});
+    const partySkillEntries = partySkills.map(skill => {
+      const owner = grantedSkillOwner(card, skill);
+      const hint = owner
+        ? [readonlyGrantedOwnerLabel({ ownerKind: owner.kind, ownerName: owner.ownerName }), readonlyGrantedStatus({ ownerActive: owner.ownerActive, skill })].filter(Boolean).join(' · ')
+        : (skill.equipped === false ? uiLabel('UI-ROSTER-UNEQUIPPED', '未装配') : '');
+      return {
+        name: String(skill.name || '').trim() || (owner ? '未命名法术' : '未命名技能'),
+        hint,
+        grant: Boolean(owner),
+      };
+    });
+    const partySkillIds = new Set(partySkills.map(skill => skill.id).filter(Boolean));
+    legacyGrantedSpellEntries(card).forEach(entry => {
+      const id = entry.grant && entry.grant.id;
+      if (id && partySkillIds.has(id)) return;
+      if (id) partySkillIds.add(id);
       partySkillEntries.push({
-        name: String(view.name || '').trim() || '未命名法术',
+        name: String(entry.grant.name || '').trim() || '未命名法术',
         hint: [readonlyGrantedOwnerLabel(entry), readonlyGrantedStatus(entry)].filter(Boolean).join(' · '),
         grant: true,
       });
@@ -14257,41 +15155,53 @@
       return `<span class="readonly-attr ${attr.transcendent ? 'is-transcendent' : ''}"><span class="readonly-attr-name">${esc(def.label)}${attr.transcendent ? `<span class="transcendent-badge compact">${esc(uiLabel('UI-ROSTER-TRANSCENDENT', '超凡 · D100'))}</span>` : ''}</span><b class="readonly-attr-value">${esc(valueHtml)}</b></span>`;
     }).join('');
     const skills = Array.isArray(card.skills) ? card.skills.filter(skill => skill && typeof skill === 'object') : [];
-    const grantedEntries = allGrantedSpellEntries(card);
     const skillEntries = [];
     skills.forEach(skill => {
+      const owner = grantedSkillOwner(card, skill);
       const def = getSkillProfession(skill.professionCode);
       const fields = readonlySkillFieldPairs(skill.fields, def);
       const notes = String(skill.notes || '').trim();
       const firstField = fields.find(pair => pair.key !== '特征');
+      const effects = owner
+        ? grantEffectsForSkill(skill, owner, card).map(row => ({
+          label: MARKER_ENHANCEMENT_LABELS[row.kind] || '给魔法的效果',
+          ownerName: String(row.ownerName || '').trim(),
+          effect: String(row.effect || '').trim(),
+        }))
+        : [];
+      const preview = owner ? readonlyGrantPreview(fields, notes) : (skillPreviewText(skill) || notes || (firstField && firstField.value) || '');
       skillEntries.push({
-        grant: false,
-        name: String(skill.name || '').trim() || '未命名技能',
-        professionLabel: def ? [def.name, def.skillType].filter(Boolean).join(' · ') : '',
-        sourceLabel: '',
-        status: skill.equipped === false ? uiLabel('UI-ROSTER-UNEQUIPPED', '未装配') : '',
+        grant: Boolean(owner),
+        name: String(skill.name || '').trim() || (owner ? '未命名法术' : '未命名技能'),
+        professionLabel: owner ? '' : (def ? [def.name, def.skillType].filter(Boolean).join(' · ') : ''),
+        sourceLabel: owner ? readonlyGrantedOwnerLabel({ ownerKind: owner.kind, ownerName: owner.ownerName }) : '',
+        status: owner
+          ? readonlyGrantedStatus({ ownerActive: owner.ownerActive, skill })
+          : (skill.equipped === false ? uiLabel('UI-ROSTER-UNEQUIPPED', '未装配') : ''),
         tags: skillTags(skill),
         fields,
         notes,
-        effects: [],
-        preview: String(skillPreviewText(skill) || notes || (firstField && firstField.value) || '').trim(),
+        effects,
+        preview: String(preview || '').trim(),
       });
     });
-    grantedEntries.forEach(entry => {
+    const seenLegacyIds = new Set(skills.map(skill => skill.id).filter(Boolean));
+    legacyGrantedSpellEntries(card).forEach(entry => {
       const grant = entry.grant && typeof entry.grant === 'object' ? entry.grant : {};
-      const view = grantedSpellView(grant);
-      const fields = readonlySkillFieldPairs(view.fields, null);
-      const notes = String(view.notes || '').trim();
+      if (grant.id && seenLegacyIds.has(grant.id)) return;
+      if (grant.id) seenLegacyIds.add(grant.id);
+      const fields = readonlySkillFieldPairs(grant.fields, null);
+      const notes = String(grant.notes || '').trim();
       skillEntries.push({
         grant: true,
-        name: String(view.name || '').trim() || '未命名法术',
+        name: String(grant.name || '').trim() || '未命名法术',
         professionLabel: '',
         sourceLabel: readonlyGrantedOwnerLabel(entry),
         status: readonlyGrantedStatus(entry),
-        tags: typeof MAGIC_TOOLS.spellTags === 'function' ? MAGIC_TOOLS.spellTags(view) : splitTags(view.fields && view.fields['特征']),
+        tags: typeof MAGIC_TOOLS.spellTags === 'function' ? MAGIC_TOOLS.spellTags(grant) : splitTags(grant.fields && grant.fields['特征']),
         fields,
         notes,
-        effects: grantEffectsForEntry(entry, card).map(row => ({
+        effects: grantEffectsForSkill(grant, { kind: entry.ownerKind, markerId: entry.ownerId }, card).map(row => ({
           label: MARKER_ENHANCEMENT_LABELS[row.kind] || '给魔法的效果',
           ownerName: String(row.ownerName || '').trim(),
           effect: String(row.effect || '').trim(),
@@ -14514,6 +15424,23 @@
     });
 
     document.addEventListener('keydown', event => {
+      if (event.key === 'Enter' && !event.isComposing && event.target instanceof HTMLInputElement && event.target.matches('[data-linkage-summary-input]')) {
+        event.preventDefault();
+        const editor = event.target.closest('.linkage-summary-editor');
+        const button = editor ? editor.querySelector('[data-action="save-linkage-summary"]') : null;
+        if (button) Promise.resolve(handleAction(button)).catch(error => {
+          console.error(error);
+          toast('操作没有完成：' + (error && error.message ? error.message : '未知错误'), 'error', 4200);
+        });
+        return;
+      }
+      if ((event.key === 'ArrowDown' || event.key === 'ArrowUp') && !event.isComposing && event.target instanceof HTMLInputElement
+        && (event.target.id === 'skillSearch' || event.target.id === 'librarySearch' || event.target.id === 'itemSearch')) {
+        event.preventDefault();
+        const kind = event.target.id === 'skillSearch' ? 'skill' : event.target.id === 'librarySearch' ? 'library' : 'item';
+        moveListSelection(kind, event.key === 'ArrowDown' ? 1 : -1);
+        return;
+      }
       if (event.key === 'Enter' && !event.isComposing && event.target instanceof HTMLInputElement
         && (event.target.matches('[data-formula-input], [data-skill-effect-formula], [data-skill-effect-snippet], [data-skill-effect-label]') || event.target.classList.contains('vital-current-formula'))) {
         event.preventDefault();
@@ -14661,9 +15588,6 @@
       }
       if (target instanceof HTMLDetailsElement && target.hasAttribute('data-class-core')) {
         ui.classCoreOpen = target.open;
-      }
-      if (target instanceof HTMLDetailsElement && target.dataset.grantKey) {
-        ui.openGrantKeys[target.dataset.grantKey] = target.open;
       }
     }, true);
 

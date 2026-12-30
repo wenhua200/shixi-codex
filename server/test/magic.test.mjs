@@ -11,7 +11,7 @@ import {
   defaultSkillSettings, equipCapacity, magicBonusFor, magicMarkerCapacity,
   countEquipped, countEquippedMarkers,
 } from '../src/skill-mechanics.mjs';
-import { activeGrantedSpells, normalizeMagicMarker } from '../src/magic-kit.mjs';
+import { activeGrantedSpells, normalizeGrantedBy, normalizeMagicMarker, resolveGrantedOwner } from '../src/magic-kit.mjs';
 import magicTools from '../../src/magic-tools.js';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
@@ -89,21 +89,39 @@ test('标志物数据规范化：新增字段有默认值，未知字段剥离�
   assert.equal(c.currentIntelligence, 38.5);
   assert.equal(c.skillSettings.magicBase, 'grimoire');
   assert.equal(c.skillSettings.magicBonus, 2);
-  assert.equal(c.skillSettings.magicBaseSpells.length, 1);
-  assert.deepEqual(Object.keys(c.skillSettings.magicBaseSpells[0].fields), magicTools.MAGE_FIELD_KEYS, '只保留魔法师八栏');
-  assert.equal(c.skillSettings.magicBaseSpells[0].fields['效果'], '保留');
-  assert.equal(c.skillSettings.magicBaseSpells[0].source, 'custom');
+  // 旧数组保留键但恒为空，全部历史给予法术迁入标准可编辑技能
+  assert.deepEqual(c.skillSettings.magicBaseSpells, []);
+  assert.deepEqual(c.skillSettings.magicCore.addedSpells, []);
   assert.equal(c.skillSettings.magicMarkers.length, 2);
-  const linked = c.skillSettings.magicMarkers[0].addedSpells[0];
-  assert.equal(linked.source, 'official');
+  assert.deepEqual(c.skillSettings.magicMarkers[0].addedSpells, []);
+  assert.deepEqual(c.skillSettings.magicMarkers[1].addedSpells, []);
+  const baseSpell = c.skills.find(skill => skill.id === 'baseGrant1');
+  assert.ok(baseSpell, '底板给予法术迁入 skills');
+  assert.equal(baseSpell.professionCode, 'mofa');
+  assert.deepEqual(baseSpell.grantedBy, { kind: 'base' });
+  assert.deepEqual(Object.keys(baseSpell.fields), magicTools.MAGE_FIELD_KEYS, '只保留魔法师八栏');
+  assert.equal(baseSpell.fields['效果'], '保留');
+  assert.equal('source' in baseSpell, false, '不再保留只读 source 标记');
+  const linked = c.skills.find(skill => skill.id === 'grantLinked');
+  assert.ok(linked, '官方库给予法术迁入标准技能');
+  assert.deepEqual(linked.grantedBy, { kind: 'marker', markerId: 'marker1' });
   assert.equal(linked.officialSkillId, fireball.id);
   assert.equal(linked.fields['效果'], fireball.fields['效果']);
-  const parsed = c.skillSettings.magicMarkers[0].addedSpells[1];
-  assert.equal(parsed.source, 'custom');
+  assert.equal('source' in linked, false, '官方库给予不再是只读特例');
+  const parsed = c.skills.find(skill => skill.id === 'grantParsed');
+  assert.ok(parsed);
+  assert.equal(parsed.professionCode, 'mofa');
+  assert.deepEqual(parsed.grantedBy, { kind: 'marker', markerId: 'marker1' });
   assert.equal(parsed.fields['效果'], '落下铁球');
   assert.equal('未知' in parsed.fields, false);
-  assert.equal(linked.equipped, true, '标志物给予的额外法术默认置顶');
-  assert.equal(linked.favorite, false);
+  assert.equal(parsed.equipped, true, '标志物给予的额外法术默认置顶');
+  assert.equal(parsed.favorite, false);
+  const coreSpell = c.skills.find(skill => skill.name === '身披角色');
+  assert.ok(coreSpell);
+  assert.deepEqual(coreSpell.grantedBy, { kind: 'core', markerId: 'core1' });
+  const unloadedSpell = c.skills.find(skill => skill.name === '剑锋僵持');
+  assert.ok(unloadedSpell);
+  assert.deepEqual(unloadedSpell.grantedBy, { kind: 'marker', markerId: 'marker2' }, '未装载标志物仍保留绑定关系');
   assert.deepEqual(c.skillSettings.magicMarkers[0].enhancements.map(item => item.kind), ['feature', 'feature', 'casting', ''], '旧 tag/spell 合并为特征适用检索；未知类型不猜类别，等待玩家选择');
   assert.equal(c.skillSettings.magicMarkers[1].equipped, false);
   // 规范化幂等（反复读取不会改掉 id 或内容）
@@ -196,27 +214,96 @@ test('可消耗智力：2级起当前/上限、短休息与长休数据口径、
   assert.equal(computeDerived(tech).intelligence.current, computeDerived(tech).intelligence.max);
 });
 
-test('标志物额外法术不占法术位；核心始终计入，普通标志物卸下后不计入', () => {
-  const c = createBlankCharacter('法术来源');
-  c.profile.cls = '魔法师'; c.profile.level = 2; c.skillSettings.magicBonus = 0;
-  c.skills = [
+test('标志物额外法术统一迁入 skills 且不占法术位；核心始终计入，普通标志物卸下后不计入', () => {
+  const raw = createBlankCharacter('法术来源');
+  raw.profile.cls = '魔法师'; raw.profile.level = 2; raw.skillSettings.magicBonus = 0;
+  raw.skills = [
     { id: 's1', name: '已装配魔法', professionCode: 'mofa', equipped: true, fields: {} },
     { id: 's2', name: '未装配魔法', professionCode: 'mofa', equipped: false, fields: {} },
   ];
-  c.skillSettings.magicBaseSpells = [{ id: 'g_base', source: 'custom', name: '底盘法术', fields: {} }];
-  c.skillSettings.magicCore = { id: 'core', name: '核心', equipped: true, addedSpells: [{ id: 'g_core', name: '核心法术', fields: {} }], enhancements: [] };
-  c.skillSettings.magicMarkers = [
+  raw.skillSettings.magicBaseSpells = [{ id: 'g_base', source: 'custom', name: '底盘法术', fields: {} }];
+  raw.skillSettings.magicCore = { id: 'core', name: '核心', equipped: true, addedSpells: [{ id: 'g_core', name: '核心法术', fields: {} }], enhancements: [] };
+  raw.skillSettings.magicMarkers = [
     { id: 'm_on', name: '已装铁球', equipped: true, addedSpells: [{ id: 'g1', name: '铁球落地', fields: {} }, { id: 'g2', name: '以假乱真', fields: {} }], enhancements: [{ id: 'e1', kind: 'tag', target: '重力', effect: '难度-5' }] },
     { id: 'm_off', name: '未装铁剑', equipped: false, addedSpells: [{ id: 'g3', name: '剑锋僵持', fields: {} }], enhancements: [{ id: 'e2', kind: 'tag', target: '剑', effect: '视同专精' }] },
   ];
+  const c = normalizeCharacter(raw);
+  assert.deepEqual(c.skillSettings.magicBaseSpells, []);
+  assert.deepEqual(c.skillSettings.magicCore.addedSpells, []);
+  assert.ok(c.skillSettings.magicMarkers.every(marker => marker.addedSpells.length === 0));
+  // 所有给予法术迁入 c.skills 并携带 grantedBy
+  assert.deepEqual(
+    c.skills.filter(skill => skill.grantedBy).map(skill => [skill.id, skill.grantedBy.kind]),
+    [['g_base', 'base'], ['g_core', 'core'], ['g1', 'marker'], ['g2', 'marker'], ['g3', 'marker']],
+  );
   assert.equal(equipCapacity(c, 'mofa'), 2);
-  assert.equal(countEquipped(c, 'mofa'), 1, '装备能力仍只计普通技能表的已装配魔法');
-  const active = activeGrantedSpells(c);
+  assert.equal(countEquipped(c, 'mofa'), 1, '装备能力仍只计普通技能表的已装配魔法，绑定法术不占法术位');
+  let active = activeGrantedSpells(c);
   assert.deepEqual(active.map(item => item.name), ['底盘法术', '核心法术', '铁球落地', '以假乱真']);
   assert.deepEqual(active.map(item => item.grantedBy.kind), ['base', 'core', 'marker', 'marker']);
   assert.equal(active.some(item => item.name === '剑锋僵持'), false, '未装载标志物提供的法术不在当前可用列表');
+  // equipped 仅控制置顶：绑定到已装载标志物的法术取消置顶后仍然生效
+  c.skills.find(skill => skill.id === 'g1').equipped = false;
+  active = activeGrantedSpells(c);
+  assert.ok(active.some(item => item.id === 'g1'), '已装载标志物的法术不因取消置顶而失效');
+  // 卸载普通标志物后其给予法术不再生效（技能仍留在 skills 中）
   c.skillSettings.magicMarkers[0].equipped = false;
   assert.deepEqual(activeGrantedSpells(c).map(item => item.name), ['底盘法术', '核心法术']);
+  assert.ok(c.skills.some(skill => skill.id === 'g1'), '卸载标志物不删除技能');
+});
+
+test('删除标志物/核心后规范化自动解绑：保留为普通未装配技能且不丢笔记', () => {
+  const raw = {
+    profile: { cls: '魔法师', level: 3 },
+    skillSettings: {
+      magicCore: { id: 'core_del', name: '核心', equipped: true, addedSpells: [{ id: 'g_core_del', name: '核心法术', notes: '核心笔记' }], enhancements: [] },
+      magicMarkers: [{ id: 'm_del', name: '将被删除的标志物', equipped: true, addedSpells: [{ id: 'g_marker_del', name: '标志物法术', notes: '重要笔记', fields: { '效果': '测试' } }], enhancements: [] }],
+    },
+  };
+  const c = normalizeCharacter(raw);
+  assert.deepEqual(c.skills.find(skill => skill.id === 'g_marker_del').grantedBy, { kind: 'marker', markerId: 'm_del' });
+  assert.deepEqual(c.skills.find(skill => skill.id === 'g_core_del').grantedBy, { kind: 'core', markerId: 'core_del' });
+  const removed = normalizeCharacter({
+    ...c,
+    skillSettings: { ...c.skillSettings, magicCore: null, magicMarkers: [] },
+  });
+  const markerSkill = removed.skills.find(skill => skill.id === 'g_marker_del');
+  assert.ok(markerSkill, '删除标志物绝不丢失技能');
+  assert.equal('grantedBy' in markerSkill, false, '自动解除绑定');
+  assert.equal(markerSkill.equipped, false, '自动取消装配');
+  assert.equal(markerSkill.notes, '重要笔记', '笔记保留');
+  assert.equal(markerSkill.fields['效果'], '测试', '自定义字段保留');
+  const coreSkill = removed.skills.find(skill => skill.id === 'g_core_del');
+  assert.ok(coreSkill);
+  assert.equal('grantedBy' in coreSkill, false);
+  assert.equal(coreSkill.equipped, false);
+  assert.equal(coreSkill.notes, '核心笔记');
+  assert.deepEqual(normalizeCharacter(removed), removed, '解绑后幂等');
+});
+
+test('normalizeGrantedBy 与 resolveGrantedOwner：合法形态、归属名称与装载状态', () => {
+  assert.deepEqual(normalizeGrantedBy({ kind: 'base' }), { kind: 'base' });
+  assert.deepEqual(normalizeGrantedBy({ kind: 'core', markerId: ' c1 ' }), { kind: 'core', markerId: 'c1' });
+  assert.deepEqual(normalizeGrantedBy({ kind: 'marker', markerId: 'm1' }), { kind: 'marker', markerId: 'm1' });
+  assert.equal(normalizeGrantedBy({ kind: 'marker' }), null);
+  assert.equal(normalizeGrantedBy({ kind: 'other' }), null);
+  assert.equal(normalizeGrantedBy(null), null);
+  const character = {
+    skillSettings: {
+      magicCore: { id: 'c1', name: '', equipped: true },
+      magicMarkers: [
+        { id: 'm1', name: '铁球', equipped: true },
+        { id: 'm2', name: '', equipped: false },
+      ],
+    },
+  };
+  assert.deepEqual(resolveGrantedOwner(character, { grantedBy: { kind: 'base' } }), { kind: 'base', markerId: '', name: '法术基盘底板', active: true });
+  assert.deepEqual(resolveGrantedOwner(character, { grantedBy: { kind: 'core', markerId: 'c1' } }), { kind: 'core', markerId: 'c1', name: '核心标志物', active: true });
+  assert.deepEqual(resolveGrantedOwner(character, { grantedBy: { kind: 'marker', markerId: 'm1' } }), { kind: 'marker', markerId: 'm1', name: '铁球', active: true });
+  assert.deepEqual(resolveGrantedOwner(character, { grantedBy: { kind: 'marker', markerId: 'm2' } }), { kind: 'marker', markerId: 'm2', name: '未命名标志物', active: false });
+  assert.equal(resolveGrantedOwner(character, { grantedBy: { kind: 'marker', markerId: 'nope' } }), null);
+  assert.equal(resolveGrantedOwner({ skillSettings: {} }, { grantedBy: { kind: 'core', markerId: 'c1' } }), null);
+  assert.equal(resolveGrantedOwner(character, {}), null);
 });
 
 test('API：智力当前值与标志物数据落库往返，派生与技能装配互不干扰', async t => {
@@ -255,17 +342,26 @@ test('API：智力当前值与标志物数据落库往返，派生与技能装�
   assert.equal(derived.attributes.intelligence.total, 43);
   assert.equal(equipCapacity(mage, 'mofa'), 10, '等级4 + 手填加值6 = 10 个法术位');
 
-  // 添加三项官方普通法术：仍按法术位正常自动装配，不会被标志物额外法术干扰。
-  for (const name of ['火球术', '魔法护盾', '连锁闪电']) {
+  // 标志物已赋予《火球术》，再通过官方目录接口加入同一官方技能时不重复创建（返回 200）；加入其他两项官方法术正常创建并自动装配，不占标志物外额外槽位。
+  const dupFireball = await call(base, 'POST', `/api/v1/characters/${mage.id}/skills/official`, { officialSkillId: byName('火球术').id });
+  assert.equal(dupFireball.status, 200, '标志物已赋予的同一官方技能直接去重命中，不再重复创建副本');
+  for (const name of ['魔法护盾', '连锁闪电']) {
     const added = await call(base, 'POST', `/api/v1/characters/${mage.id}/skills/official`, { officialSkillId: byName(name).id });
     assert.equal(added.status, 201);
     assert.equal(added.json.skill.equipped, true);
   }
   let state = (await call(base, 'GET', `/api/v1/characters/${mage.id}`)).json;
-  assert.equal(state.character.skills.length, 3);
-  assert.equal(state.character.skillSettings.magicMarkers[0].addedSpells.length, 2, '标志物额外法术独立保存');
-  assert.equal(state.character.skillSettings.magicMarkers[0].addedSpells[0].officialSkillId, byName('火球术').id);
-  assert.equal(countEquipped(state.character, 'mofa'), 3);
+  assert.equal(state.character.skills.length, 5, '3 条旧给予法术 + 2 条新加官方法术都在同一 skills 列表（火球术不重复）');
+  assert.equal(state.character.skillSettings.magicMarkers[0].addedSpells.length, 0, '旧 addedSpells 已迁空');
+  assert.equal(state.character.skillSettings.magicCore.addedSpells.length, 0, '核心旧 addedSpells 已迁空');
+  const migratedOfficial = state.character.skills.find(skill => skill.id === 'grant_official');
+  assert.ok(migratedOfficial);
+  assert.equal(migratedOfficial.officialSkillId, byName('火球术').id);
+  assert.deepEqual(migratedOfficial.grantedBy, { kind: 'marker', markerId: 'marker_iron' });
+  assert.ok(state.character.skills.find(skill => skill.id === 'grant_own'));
+  assert.equal(state.character.skills.filter(skill => skill.name === '火球术').length, 1, '同一官方技能在统一 skills 列表中不重复');
+  assert.deepEqual(state.character.skills.find(skill => skill.name === '身披角色').grantedBy, { kind: 'core', markerId: 'core_mage' });
+  assert.equal(countEquipped(state.character, 'mofa'), 2, '绑定标志物/核心的技能不占法术位，仅计 2 条普通装配法术');
   assert.equal(equipCapacity(state.character, 'mofa'), 10);
 
   // 消耗 5 点智力：仅智力自身当前值变化；未消耗的精神力仍满值，精神力上限仍看智力上限。

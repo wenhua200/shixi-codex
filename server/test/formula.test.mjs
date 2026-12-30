@@ -147,11 +147,21 @@ test('引用全表：天赋小计、真正总值、智力上限/当前、上限�
     { id: 'm0', name: '未装载', equipped: false, addedSpells: [{ id: 'gm0', source: 'custom', name: '不可用', fields: {}, equipped: true }] },
     { id: 'm1', name: '已装载', equipped: true, addedSpells: [{ id: 'gm1', source: 'custom', name: '装载赠予', fields: {}, equipped: true }, { id: 'gm2', source: 'custom', name: '不置顶', fields: {}, equipped: false }] },
   ];
-  // 生效：s1 火箭、s4 旧技能、g1 底板、gc 核心、gm1 装载标志物；专属灵术因非异能者职业不生效。
+  // 旧数组全部迁入 c.skills：g1/g2（底板）、gc（核心）、gm0（未装载标志物）、gm1/gm2（已装载标志物）。
   c = normalizeCharacter(c);
+  assert.equal(c.skillSettings.magicBaseSpells.length, 0);
+  assert.equal(c.skillSettings.magicCore.addedSpells.length, 0);
+  assert.equal(c.skillSettings.magicMarkers[0].addedSpells.length, 0);
+  assert.equal(c.skillSettings.magicMarkers[1].addedSpells.length, 0);
+  assert.deepEqual(c.skills.find(skill => skill.id === 'g1').grantedBy, { kind: 'base' });
+  assert.deepEqual(c.skills.find(skill => skill.id === 'gc').grantedBy, { kind: 'core', markerId: 'core' });
+  assert.deepEqual(c.skills.find(skill => skill.id === 'gm0').grantedBy, { kind: 'marker', markerId: 'm0' });
+  assert.deepEqual(c.skills.find(skill => skill.id === 'gm1').grantedBy, { kind: 'marker', markerId: 'm1' });
   let d = computeDerived(c);
-  assert.equal(d.counts.activeSkills, 5);
-  assert.equal(d.counts.skills, 5, '原有全部普通技能计数保留');
+  // 生效：s1 火箭（普通已装配）、s4 旧自由技能、g1/g2 底板绑定、gc 核心绑定、gm1/gm2 已装载标志物绑定 = 7。
+  // s2 未装配、s3 非本职、s5 专属灵术但非异能者、gm0 绑定未装载标志物均不生效。
+  assert.equal(d.counts.activeSkills, 7, '底板/核心/已装载标志物绑定法术生效，equipped 只影响置顶');
+  assert.equal(d.counts.skills, 11, '原有 5 个技能 + 迁移的 6 条给予法术统一计数');
   assert.equal(d.referenceValues['resource.coin'], 10);
   assert.equal(d.referenceValues['resource.custom1'], 7);
   assert.equal(d.referenceValues['int.max'], 30);
@@ -175,8 +185,8 @@ test('引用全表：天赋小计、真正总值、智力上限/当前、上限�
   const clean = normalizeCharacter(clone(c));
   d = computeDerived(clean);
   assert.equal(d.formulas.issues.length, 0);
-  assert.equal(d.specials.armor.total, 108 + 3 + 10 + 7 + 50);
-  assert.equal(d.counts.activeSkills, 5);
+  assert.equal(d.specials.armor.total, 108 + 3 + 10 + 7 + 70);
+  assert.equal(d.counts.activeSkills, 7);
 });
 
 test('上限/当前值/资源改名、重名歧义、冻结引用不受改名影响与最大有效值兜底', () => {

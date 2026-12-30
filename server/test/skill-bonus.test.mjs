@@ -248,3 +248,118 @@ test('API：官方技能加入后自动识别加成；修改随整卡保存，/d
   assert.equal(derived.attributes.agility.total, 35, '关闭技能加成只去掉轻功，明劲 25 仍在');
   assert.equal(derived.specials.armor.total, 5, '关闭技能加成只去掉手动护甲 3，明劲护甲 5 仍在');
 });
+
+test('标志物给予的法术：旧 addedSpells 迁入 c.skills 后按装载/总开关/删除解绑参与派生', () => {
+  const spellPreview = { id: 'grant_str', name: '巨力法术', professionCode: 'mofa', fields: { '特征': '元素', '效果': '你的力量+2。' } };
+  const autoKey = skillToolsKey(spellPreview, '力量', '2');
+  const raw = {
+    profile: { name: '标志物法术加成', cls: '魔法师', level: 3 },
+    attributes: attr(10),
+    skillSettings: {
+      magicMarkers: [{
+        id: 'm_power', name: '力量标志物', equipped: true,
+        addedSpells: [{
+          id: 'grant_str', source: 'custom', name: '巨力法术',
+          notes: '旧的施法笔记',
+          fields: { '特征': '元素', '效果': '你的力量+2。' },
+          effectOverrides: { [autoKey]: { enabled: true } },
+          manualEffects: [{ id: 'm_str', kind: 'bonus', target: 'attr.strength', formula: '3', enabled: true }],
+        }],
+        enhancements: [],
+      }],
+    },
+  };
+  const c = normalizeCharacter(raw);
+  assert.equal(c.skillSettings.magicMarkers[0].addedSpells.length, 0, '旧 addedSpells 已迁空');
+  const grant = c.skills.find(skill => skill.id === 'grant_str');
+  assert.ok(grant, '旧 addedSpells 已迁入 c.skills');
+  assert.deepEqual(grant.grantedBy, { kind: 'marker', markerId: 'm_power' });
+  assert.equal(grant.professionCode, 'mofa');
+  assert.equal(grant.notes, '旧的施法笔记');
+  assert.equal('source' in grant, false);
+  assert.deepEqual(grant.effectOverrides, { [autoKey]: { enabled: true } }, '额外法术保留 effectOverrides');
+  assert.deepEqual(grant.manualEffects.map(row => row.id), ['m_str'], '额外法术保留 manualEffects');
+
+  let d = computeDerived(c);
+  assert.equal(d.attributes.strength.total, 15, '基础 10 + 法术文本自动识别 2 + 自填 3');
+  assert.equal(d.attributes.strength.skillBonus, 5);
+  const rows = d.skillBonuses.rows.filter(row => row.skillId === 'grant_str');
+  assert.equal(rows.length, 2, '标志物给予法术的加成行进入派生明细');
+  assert.ok(rows.every(row => row.skillName === '巨力法术'));
+  assert.deepEqual(rows.map(row => row.origin).sort(), ['edited', 'manual']);
+
+  c.skillSettings.magicMarkers[0].equipped = false;
+  d = computeDerived(c);
+  assert.equal(d.attributes.strength.total, 10, '卸载标志物后加成自动消失');
+  assert.equal(d.skillBonuses.rows.some(row => row.skillId === 'grant_str'), false);
+  assert.ok(c.skills.some(skill => skill.id === 'grant_str'), '卸载只影响生效，不删除技能');
+
+  c.skillSettings.magicMarkers[0].equipped = true;
+  // equipped 只控制置顶：取消置顶不影响已装载标志物绑定法术的生效
+  grant.equipped = false;
+  d = computeDerived(c);
+  assert.equal(d.attributes.strength.total, 15, '绑定法术的生效由标志物装载状态决定，不受 equipped 影响');
+  grant.equipped = true;
+
+  grant.bonusEnabled = false;
+  d = computeDerived(c);
+  assert.equal(d.attributes.strength.total, 10, '关闭额外法术总开关后加成失效');
+  assert.equal(d.skillBonuses.rows.some(row => row.skillId === 'grant_str'), false);
+
+  const normalizedOff = normalizeCharacter(c);
+  assert.equal(
+    normalizedOff.skills.find(skill => skill.id === 'grant_str').bonusEnabled,
+    false,
+    '额外法术总开关被规范化保留',
+  );
+  assert.equal(computeDerived(normalizedOff).attributes.strength.total, 10);
+
+  // 删除标志物后规范化自动解绑：技能保留为普通未装配技能，笔记不丢，加成失效
+  const removed = normalizeCharacter({
+    ...c,
+    skillSettings: { ...c.skillSettings, magicMarkers: [] },
+  });
+  const orphan = removed.skills.find(skill => skill.id === 'grant_str');
+  assert.ok(orphan, '删除标志物不丢失技能');
+  assert.equal('grantedBy' in orphan, false, '自动解除绑定');
+  assert.equal(orphan.equipped, false, '自动取消装配');
+  assert.equal(orphan.notes, '旧的施法笔记', '笔记不丢');
+  assert.equal(computeDerived(removed).attributes.strength.total, 10);
+});
+
+test('统一数据模型：c.skills 中带 grantedBy 的标准技能直接参与派生，按归属装载状态生效', () => {
+  const preview = { id: 'grant_direct', name: '核心巨力法术', professionCode: 'mofa', fields: { '特征': '元素', '效果': '你的力量+2。' } };
+  const autoKey = skillToolsKey(preview, '力量', '2');
+  const raw = {
+    profile: { name: '统一模型加成', cls: '魔法师', level: 3 },
+    attributes: attr(10),
+    skills: [{
+      id: 'grant_direct', name: '核心巨力法术', professionCode: 'mofa',
+      fields: { '特征': '元素', '效果': '你的力量+2。' },
+      equipped: true, grantedBy: { kind: 'core', markerId: 'core_x' },
+      effectOverrides: { [autoKey]: { enabled: true } },
+    }],
+    skillSettings: {
+      magicCore: { id: 'core_x', name: '核心', equipped: true, enhancements: [] },
+      magicMarkers: [{ id: 'm_power', name: '力量标志物', equipped: true, enhancements: [] }],
+    },
+  };
+  const c = normalizeCharacter(raw);
+  const skill = c.skills.find(entry => entry.id === 'grant_direct');
+  assert.deepEqual(skill.grantedBy, { kind: 'core', markerId: 'core_x' });
+  assert.equal(computeDerived(c).attributes.strength.total, 12, '核心绑定法术标准技能直接参与派生（不占法术位）');
+  // 改绑到已装载普通标志物仍生效；卸载该标志物后失效
+  skill.grantedBy = { kind: 'marker', markerId: 'm_power' };
+  assert.equal(computeDerived(c).attributes.strength.total, 12);
+  c.skillSettings.magicMarkers[0].equipped = false;
+  assert.equal(computeDerived(c).attributes.strength.total, 10, '未装载标志物绑定法术不生效');
+  c.skillSettings.magicMarkers[0].equipped = true;
+  // 核心不存在时规范化自动解绑并取消装配
+  skill.grantedBy = { kind: 'core', markerId: 'core_x' };
+  const orphaned = normalizeCharacter({ ...c, skillSettings: { ...c.skillSettings, magicCore: null } });
+  const orphan = orphaned.skills.find(entry => entry.id === 'grant_direct');
+  assert.ok(orphan);
+  assert.equal('grantedBy' in orphan, false);
+  assert.equal(orphan.equipped, false);
+  assert.equal(computeDerived(orphaned).attributes.strength.total, 10);
+});

@@ -257,10 +257,41 @@ function compactSkillFields(rawFields, tags) {
 }
 
 function skillViews(card, summary) {
-  const source = asArray(card.skills).length ? asArray(card.skills) : asArray(summary.skills);
+  const settings = asObject(card.skillSettings);
+  const core = asObject(settings.magicCore);
+  const coreName = str(core.name).trim();
+  const coreEnhancements = enhancementTexts(core.enhancements);
+  const markers = asArray(settings.magicMarkers).filter(marker => marker && typeof marker === 'object');
+  const cardSkills = asArray(card.skills).filter(item => item && typeof item === 'object');
+  const source = cardSkills.length ? cardSkills : asArray(summary.skills);
+  const seenIds = new Set();
   const views = source.filter(item => item && typeof item === 'object').map((item, index) => {
+    const itemId = str(item.id).trim();
+    if (itemId) seenIds.add(itemId);
     const code = str(item.professionCode || item.profession);
     const tags = tagList(item.tags);
+    const by = asObject(item.grantedBy);
+    let owner = null;
+    if (by.kind === 'base') {
+      owner = { sourceLabel: '法术基盘底板', ownerActive: true, enhancements: [] };
+    } else if (by.kind === 'core' && Object.keys(core).length) {
+      owner = {
+        sourceLabel: coreName ? '核心标志物 · ' + coreName : '核心标志物',
+        ownerActive: true,
+        enhancements: coreEnhancements,
+      };
+    } else if (by.kind === 'marker') {
+      const markerId = str(by.markerId).trim();
+      const marker = markerId ? markers.find(entry => str(entry.id) === markerId) : null;
+      if (marker) {
+        const markerName = str(marker.name).trim();
+        owner = {
+          sourceLabel: markerName ? '标志物 · ' + markerName : '标志物',
+          ownerActive: marker.equipped !== false,
+          enhancements: enhancementTexts(marker.enhancements),
+        };
+      }
+    }
     return {
       name: str(item.name).trim() || '技能 ' + (index + 1),
       profession: PROFS[code] || code,
@@ -268,17 +299,19 @@ function skillViews(card, summary) {
       fields: compactSkillFields(item.fields, tags),
       effect: str(item.effect).trim(),
       notes: str(item.notes).trim(),
-      equipped: item.equipped !== false,
+      equipped: owner ? (owner.ownerActive && item.equipped !== false) : item.equipped !== false,
       favorite: item.favorite === true,
-      isGrant: false,
-      ownerActive: true,
-      sourceLabel: '',
-      enhancements: [],
+      isGrant: Boolean(owner),
+      ownerActive: owner ? owner.ownerActive : true,
+      sourceLabel: owner ? owner.sourceLabel : '',
+      enhancements: owner ? owner.enhancements : [],
     };
   });
-  const settings = asObject(card.skillSettings);
   const addGrantedSpell = (grant, { sourceLabel, ownerActive, equipped, enhancements = [] }) => {
     if (!grant || typeof grant !== 'object') return;
+    const grantId = str(grant.id).trim();
+    if (grantId && seenIds.has(grantId)) return;
+    if (grantId) seenIds.add(grantId);
     const fieldsRaw = asObject(grant.fields);
     const fieldTags = tagList(fieldsRaw['特征']);
     const tags = fieldTags.length ? fieldTags : tagList(grant.tags);
@@ -305,9 +338,6 @@ function skillViews(card, summary) {
       equipped: grant.equipped !== false,
     });
   }
-  const core = asObject(settings.magicCore);
-  const coreName = str(core.name).trim();
-  const coreEnhancements = enhancementTexts(core.enhancements);
   for (const grant of asArray(core.addedSpells)) {
     if (!grant || typeof grant !== 'object') continue;
     addGrantedSpell(grant, {
@@ -317,7 +347,7 @@ function skillViews(card, summary) {
       enhancements: coreEnhancements,
     });
   }
-  for (const marker of asArray(settings.magicMarkers)) {
+  for (const marker of markers) {
     if (!marker || typeof marker !== 'object') continue;
     const markerName = str(marker.name).trim();
     const ownerActive = marker.equipped !== false;

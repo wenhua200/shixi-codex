@@ -69,9 +69,16 @@ test('已构建的 index.html 与仅后端模式源码同步，不再含离线�
     assert.ok(bundle.includes(current), 'index.html 不是由当前源码构建，缺少：' + current);
   }
   // 魔法师生活质量：可消耗智力、可手填加值、职业核心内的标志物工坊、法术并入统一检索、标志物原文解析与三类效果。
-  for (const current of ['currentIntelligence', 'short rest', 'int-rest-row', 'magicBonusInput', 'adjust-magic-bonus', 'renderMagicKitPanel', 'renderGrantSkillDetail', 'toggle-grant-equipped', 'grant-unavailable-banner', 'getUnifiedSpellRows', 'markerDialog', 'parseMageSpellText', 'parseMarkerText', 'renderGrantEnhancementReminders', '给魔法的效果', '加强特定特征的法术', '影响施法本身的效果', '粘贴标志物原文', '链接官方技能库', '转为自填副本', 'recoverConsumedHalf']) {
+  for (const current of ['currentIntelligence', 'short rest', 'int-rest-row', 'magicBonusInput', 'adjust-magic-bonus', 'renderMagicKitPanel', 'toggle-grant-equipped', 'grant-unavailable-banner', 'getUnifiedSpellRows', 'markerDialog', 'parseMageSpellText', 'parseMarkerText', 'renderGrantEnhancementReminders', '给魔法的效果', '加强特定特征的法术', '影响施法本身的效果', '粘贴标志物原文', 'recoverConsumedHalf']) {
     assert.ok(appSource.includes(current) || bundle.includes(current), 'src/app.js 或 magic-tools 缺少魔法师生活质量标记：' + current);
     assert.ok(bundle.includes(current), 'index.html 不是由当前源码构建，缺少：' + current);
+  }
+  // Wave 1 统一技能管线：双向标志物绑定与单一可编辑技能模型。
+  for (const current of ['grantedBy', 'grantedSkillOwner', 'skillsGrantedBy', 'unbindSkillsFor', 'bind-existing-skill', 'unbind-marker-skill', 'change-skill-binding', 'toggle-grant-equipped', 'grant-unavailable-banner']) {
+    assert.ok(appSource.includes(current), 'src/app.js 缺少统一技能管线标记：' + current);
+  }
+  for (const removed of ['function renderGrantSkillDetail', 'function renderReadOnlyMageGrant', 'function grantedSpellView', 'function allGrantedSpellEntries', 'function activeGrantedSpellEntries', 'function normalizeGrantedSpell', 'unlink-marker-grant', 'delete-marker-grant', '转为自填副本']) {
+    assert.equal(appSource.includes(removed), false, 'src/app.js 仍残留旧双轨代码：' + removed);
   }
   // 全职业技能原文解析、属性与算式面板、属性加成开关。
   for (const current of ['SHIXI_SKILL_TOOLS', 'window.SHIXI_SKILL_TOOLS', 'detectProfession', 'parseSkillText', 'scanSkillEffects', 'resolveSkillEffects', 'collectSkillBonuses', 'normalizeEffectState', 'open-skill-parse', 'parse-skill-raw', 'confirm-skill-parse', 'skillEffectsPanel', 'data-skill-effect-formula', 'data-skill-effect-enabled', 'data-skill-effect-snippet', 'data-skill-bonus-master', 'delete-skill-effect', 'positionHelpPanel', 'hideFloatingHelp', 'uiHelpFloating', 'ui-help-floating', 'renderSkillBonusSummary', 'renderSkillBonusRows', 'renderSkillParseDialog', '粘贴技能原文，解析成技能栏目', '本技能提到的数值', '自动应用属性加成', 'AT-01', 'BN-01', 'SP-01', 'AT-14', 'AT-15', 'AT-16', 'skill-effects-panel', '.skill-effect-formula', '.skill-effect-snippet-input', '.ui-help-floating']) {
@@ -97,17 +104,28 @@ test('已构建的 index.html 与仅后端模式源码同步，不再含离线�
   }
 });
 
-test('审阅后的解释文案已嵌入构建，技能页先显示工作台再显示默认折叠的职业核心', () => {
+test('审阅后的解释文案已嵌入构建，技能页以顶部分页切换技能列表与展开的职业核心', () => {
   assert.match(bundle, /SHIXI_UI_COPY\s*=\s*\{/);
-  const workbench = appSource.indexOf('<div class="skills-workbench');
   const core = appSource.indexOf('function renderSkills()');
-  assert.ok(core > 0 && workbench > 0);
+  assert.ok(core > 0);
   const skillBody = appSource.slice(core, appSource.indexOf('// Official skill library', core));
-  assert.equal((skillBody.match(/renderSkillRulesPanel\(\)/g) || []).length, 1, '技能页顶部不再单独显示职业适配');
-  assert.ok(skillBody.indexOf('skills-workbench</') < skillBody.indexOf('renderClassCore') || skillBody.includes('renderSkillRulesPanel()'));
+  assert.ok(skillBody.indexOf('<div class="skills-tabs"') >= 0, '技能页顶部应渲染分页 Tab');
+  assert.match(skillBody, /role="tablist"/);
+  assert.match(skillBody, /data-action="switch-skills-tab" data-tab="list"/);
+  assert.match(skillBody, /data-action="switch-skills-tab" data-tab="core"/);
+  assert.match(skillBody, /skills-tab-count/);
+  assert.match(skillBody, /data-class-core/);
+  assert.match(skillBody, /skills-core-page/);
+  assert.match(skillBody, /renderSkillRulesPanel\(\{ warningsOnly: true \}\)/);
+  assert.match(skillBody, /renderSkillRulesPanel\(\{ embedded: true \}\)/);
+  assert.match(skillBody, /renderSkillRulesPanel\(\{ alwaysOpen: true \}\)/);
+  assert.match(skillBody, /renderMagicKitPanel\(\)/);
+  assert.doesNotMatch(skillBody, /class-core-wrap magic-class-core/, '技能列表工作台下方不再藏折叠职业核心');
+  assert.match(appSource, /skillsTab:\s*'list'/, '技能页默认显示技能列表分页');
   assert.match(appSource, /data-class-core/);
-  assert.match(appSource, /classCoreOpen:\s*false/, '职业核心初始为折叠');
-  assert.match(appSource, /data-class-core \$\{ui\.classCoreOpen \? 'open' : ''\}/, '职业核心只在本次停留期间保留展开状态');
+  assert.match(appSource, /classCoreOpen:\s*false/, '保留职业核心折叠兼容字段');
+  assert.match(appSource, /data-class-core \$\{ui\.classCoreOpen \? 'open' : ''\}/, '非分页场景的职业核心只在本次停留期间保留展开状态');
+  assert.match(appSource, /options\.alwaysOpen/, '职业核心支持始终展开形态渲染');
   assert.doesNotMatch(appSource, /function renderSkillRulesPanel[\s\S]{0,1000}LOADOUT &amp; COST/);
   assert.match(appSource, /function uiCopy\(id/);
   assert.match(appSource, /function uiLabel\(id/);
@@ -135,8 +153,11 @@ test('属性来源算式与当前值一次性结算已随前后端共用模块�
   assert.equal(formulaTools.includes('new Function'), false,'共用算式模块不得动态生成代码');
 });
 
-test('额外法术置顶只影响顺序，旧价只留标签，旧格式导入被拒绝', () => {
-  assert.match(appSource, /function activeGrantedSpellEntries\(c\) \{\s*return allGrantedSpellEntries\(c\)\.filter\(entry => entry\.ownerActive\);/);
+test('绑定法术置顶只影响顺序，旧价只留标签，旧格式导入被拒绝', () => {
+  assert.match(appSource, /function countEquippedSkills\(c, professionCode, category = 'general'\) \{\s*return \(\(c && c\.skills\) \|\| \[\]\)\.filter\(skill => skill && skill\.professionCode === professionCode && !skill\.grantedBy/);
+  assert.match(appSource, /function autoEquipForNewSkill\(c, skill\) \{\s*if \(skill && skill\.grantedBy\) return true;/);
+  assert.match(appSource, /skill\.equipped = skill\.equipped === false/);
+  assert.equal(appSource.includes('function allGrantedSpellEntries'), false, '旧额外法术拼装函数应已移除');
   assert.doesNotMatch(appSource, /暂不使用/);
   assert.doesNotMatch(appSource, /已置顶取消/);
   assert.ok(appSource.includes('旧时代遗物的遗留标价') === false, '旧价长说明已从界面源码移除');
@@ -359,8 +380,8 @@ test('只读角色卡与小队成员卡：合并标志物给予法术并改为�
   const partyEnd = appSource.indexOf('function renderPartyListPane()', partyStart);
   assert.ok(partyStart > 0 && partyEnd > partyStart, '应能定位 renderPartyMemberCard 函数');
   const partySource = appSource.slice(partyStart, partyEnd);
-  assert.ok(partySource.includes('allGrantedSpellEntries'), 'renderPartyMemberCard 应合并 allGrantedSpellEntries');
-  assert.ok(partySource.includes('grantedSpellView'), 'renderPartyMemberCard 应通过 grantedSpellView 解析给予法术');
+  assert.ok(partySource.includes('grantedSkillOwner'), 'renderPartyMemberCard 应通过 grantedSkillOwner 识别统一 skills 中的标志物法术');
+  assert.ok(partySource.includes('legacyGrantedSpellEntries'), 'renderPartyMemberCard 应对旧云端快照的 addedSpells 做去重兜底');
   assert.ok(partySource.includes('readonlyGrantedOwnerLabel'), 'renderPartyMemberCard 应显示给予法术的来源');
   assert.ok(partySource.includes('readonlyGrantedStatus'), 'renderPartyMemberCard 应显示给予法术的装载/装配状态');
 
@@ -378,7 +399,7 @@ test('只读角色卡与小队成员卡：合并标志物给予法术并改为�
   const viewerSource = appSource.slice(viewerStart, viewerEnd);
   const readonlyFullSource = appSource.slice(helperStart, viewerEnd);
   for (const marker of [
-    'allGrantedSpellEntries', 'grantedSpellView', 'grantEffectsForEntry', 'MAGIC_TOOLS.spellTags',
+    'grantedSkillOwner', 'legacyGrantedSpellEntries', 'grantEffectsForSkill', 'MAGIC_TOOLS.spellTags',
     '<details class="readonly-entry', 'readonly-entry-summary', 'readonly-entry-preview',
     'readonly-entry-body', 'readonly-kv', 'readonly-badge-grant',
     'readonlyGrantedOwnerLabel', 'readonlyGrantedStatus', 'readonlySkillBodyHtml',
@@ -473,7 +494,7 @@ test('前端热更新：清单检查、自动健康确认、更新横幅与大�
   assert.ok(buildSource.includes("readFileSync(path.join(here, '..', 'packaging', 'package.json'), 'utf8')"), 'build.mjs 应尝试读取 packaging/package.json 的版本');
   assert.ok(buildSource.includes('SHIXI_HOTFIX_VERSION'), 'build.mjs 应支持 SHIXI_HOTFIX_VERSION 覆盖版本');
   assert.ok(buildSource.includes('window.SHIXI_APP_VERSION = '), 'build.mjs 应在构建时注入 SHIXI_APP_VERSION');
-  assert.ok(buildSource.includes("version = '0.4.1'"), 'build.mjs 应提供 0.4.1 兜底版本');
+  assert.ok(buildSource.includes("version = '0.5.0'"), 'build.mjs 应提供 0.5.0 兜底版本');
   assert.match(bundle, /window\.SHIXI_APP_VERSION\s*=\s*"[^"]+"/, 'index.html 应内联 window.SHIXI_APP_VERSION');
   assert.ok(appSource.includes('window.SHIXI_APP_VERSION'), 'src/app.js 应读取 window.SHIXI_APP_VERSION');
 
@@ -935,4 +956,68 @@ test('行囊同步标志物、法术基盘与普通物品：默认可折叠收�
   assert.ok(appSource.includes('data-action="toggle-inventory-item"'), '行囊普通物品卡应支持点击展开/收起详情');
   assert.ok(appSource.includes('openInventoryItems'), '行囊普通物品展开状态应在重绘时保留');
   assert.ok(styles.includes('.item-card-toggle') && styles.includes('.item-card-preview'), 'src/styles.css 应包含普通物品折叠展开样式');
+});
+
+test('v0.5.0 技能工作台、骰子引擎与全职业联动关键符号已随源码进入构建产物', () => {
+  const buildSource = read('src/build.mjs');
+  assert.ok(template.includes('/*__DICE_TOOLS__*/'), 'src/template.html 应预留骰子工具注入位');
+  assert.ok(template.includes('/*__LINKAGE_TOOLS__*/'), 'src/template.html 应预留联动工具注入位');
+  assert.ok(buildSource.includes("read('dice-formula-tools.js')"), 'src/build.mjs 应读取 dice-formula-tools.js');
+  assert.ok(buildSource.includes('/*__DICE_TOOLS__*/'), 'src/build.mjs 应替换骰子工具注入位');
+  assert.ok(buildSource.includes("read('linkage-tools.js')"), 'src/build.mjs 应读取 linkage-tools.js');
+  assert.ok(buildSource.includes('/*__LINKAGE_TOOLS__*/'), 'src/build.mjs 应替换联动工具注入位');
+
+  for (const marker of [
+    'SHIXI_DICE_TOOLS', 'SHIXI_LINKAGE_TOOLS', 'collectSkillLinkages',
+    'toggle-skill-edit', 'copy-dice-command', 'roll-skill-dice', 'toggle-mute-linkage',
+    'play-settlement-panel', 'play-linkage-panel', 'play-meta-grid',
+    'linkageTargets', 'mutedLinkages',
+  ]) {
+    assert.ok(appSource.includes(marker), 'src/app.js 缺少 v0.5.0 技能工作台/联动关键符号：' + marker);
+    assert.ok(bundle.includes(marker), 'index.html 未包含 v0.5.0 技能工作台/联动关键符号（请重建前端）：' + marker);
+  }
+  for (const marker of [
+    'linkageSummaries', 'save-linkage-summary', 'reset-linkage-summary',
+    'skillsTab', 'switch-skills-tab', 'skillSortTier', 'skill-group-sep',
+  ]) {
+    assert.ok(appSource.includes(marker), 'src/app.js 缺少 v0.5.0 分页/检索/联动摘要关键符号：' + marker);
+  }
+  for (const marker of [
+    '.skills-tabs', '.skills-tab-count', '.skills-tab-warn', '.skills-core-page',
+    '.skill-item-sub', '.skill-group-sep', '.linkage-summary-editor',
+    '.linkage-summary-label', '.linkage-summary-input', '.linkage-summary-text.is-custom',
+  ]) {
+    assert.ok(styles.includes(marker), 'src/styles.css 缺少 v0.5.0 分页/检索/联动摘要样式：' + marker);
+  }
+});
+
+test('v0.5.0 技能字段：meta 统一收在顶部一组，描述/效果/备注按顺序渲染', () => {
+  const officialStart = appSource.indexOf('function renderOfficialSkillFields(item, def, terms)');
+  const officialEnd = appSource.indexOf('function officialSearchHaystack(item)', officialStart);
+  assert.ok(officialStart >= 0 && officialEnd > officialStart, 'src/app.js 应保留 renderOfficialSkillFields');
+  const officialBody = appSource.slice(officialStart, officialEnd);
+  assert.equal(officialBody.includes('flushMeta'), false, 'renderOfficialSkillFields 不应再边遍历边 flushMeta');
+  assert.equal((officialBody.match(/item-spec-grid skill-spec-grid/g) || []).length, 1, '官方技能 meta 应只生成顶部唯一一组 skill-spec-grid');
+  const officialMetaAt = officialBody.indexOf("if (field.role === 'meta')");
+  const officialDescAt = officialBody.indexOf("if (field.role === 'description')");
+  const officialMetaGridAt = officialBody.indexOf('<dl class="item-spec-grid skill-spec-grid">');
+  const officialReturnAt = officialBody.indexOf('${metaHtml + body.join(\'\')');
+  assert.ok(officialMetaAt >= 0 && officialDescAt > officialMetaAt, 'renderOfficialSkillFields 应先收集 meta 再处理描述等正文');
+  assert.ok(officialMetaGridAt >= 0 && officialReturnAt > officialMetaGridAt, 'renderOfficialSkillFields 应把顶部唯一 meta 组拼在正文之前');
+  for (const branch of ['skill-desc-section', 'skill-note-section', 'item-effect-section skill-effect-section']) {
+    assert.ok(officialBody.includes('body.push(`<section class="item-copy-section ' + branch), 'renderOfficialSkillFields 的描述/效果/备注应按字段顺序进入正文：' + branch);
+  }
+
+  const structuredStart = appSource.indexOf('function renderStructuredSkillFields(skill, index, def, options = {})');
+  const structuredEnd = appSource.indexOf('function resetSkillDetailViewState()', structuredStart);
+  assert.ok(structuredStart >= 0 && structuredEnd > structuredStart, 'src/app.js 应保留 renderStructuredSkillFields');
+  const structuredBody = appSource.slice(structuredStart, structuredEnd);
+  assert.equal(structuredBody.includes('flushMeta'), false, 'renderStructuredSkillFields 不应再边遍历边 flushMeta');
+  assert.equal((structuredBody.match(/class="skill-meta-grid"/g) || []).length, 1, '结构化技能字段应只生成顶部唯一一组 skill-meta-grid');
+  const structuredTagsAt = structuredBody.indexOf('parts.push(...tags)');
+  const structuredMetaAt = structuredBody.indexOf('if (meta.length) parts.push(`<div class="skill-meta-grid">');
+  const structuredBodyAt = structuredBody.indexOf('parts.push(...body)');
+  assert.ok(structuredTagsAt >= 0 && structuredMetaAt > structuredTagsAt && structuredBodyAt > structuredMetaAt, 'renderStructuredSkillFields 应按 tags → meta/badge → description/effect/notes 的顺序输出');
+  assert.ok(structuredBody.includes('tags.push(') && structuredBody.includes('meta.push('), '结构化技能字段应分别收集 tags 与 meta/badge');
+  assert.ok(structuredBody.indexOf('body.push(`<div class="field skill-structured-field skill-field-${field.role}">') > structuredBody.indexOf('const hint = skillFieldHint(field.role);'), '结构化技能字段的描述/效果/备注文本域应进入 body 依次渲染');
 });

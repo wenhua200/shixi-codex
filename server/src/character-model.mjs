@@ -4,7 +4,7 @@ import { randomUUID } from 'node:crypto';
 import { ATTR_DEFS, SPECIAL_KEYS, normalizeTalentGrowth, reconcileTalentGrowth, normalizeCurrentVital, computeDerived } from './rules.mjs';
 import { getSkillProfession, normalizeSkillFields, skillTypeFor } from './skill-schema.mjs';
 import { MAGIC_BASES, DEFAULT_SKILL_SETTINGS, defaultSkillSettings } from './skill-mechanics.mjs';
-import { normalizeMagicKitSettings } from './magic-kit.mjs';
+import { normalizeMagicKitSettings, normalizeGrantedBy, normalizeGrantedSpell } from './magic-kit.mjs';
 import formulaTools from '../../src/formula-tools.js';
 import skillTools from '../../src/skill-tools.js';
 import itemTools from '../../src/item-tools.js';
@@ -133,10 +133,73 @@ function normalizePairedItems(value, prefix = 'item') {
 
 function normalizeRecordTraits(value) {
   if (!Array.isArray(value)) return [];
-  return value.filter(v => v && typeof v === 'object').map(v => ({
-    id: idOr(v.id, 'trait'), name: text(v.name), effect: text(v.effect), note: text(v.note),
-    ...(typeof v.refId === 'string' && v.refId ? { refId: v.refId } : {}),
-  }));
+  return value.filter(v => v && typeof v === 'object').map(v => {
+    const trait = {
+      id: idOr(v.id, 'trait'), name: text(v.name), effect: text(v.effect), note: text(v.note),
+      ...(typeof v.refId === 'string' && v.refId ? { refId: v.refId } : {}),
+    };
+    const linkageTargets = normalizeLinkageTargets(v.linkageTargets);
+    if (linkageTargets) trait.linkageTargets = linkageTargets;
+    return trait;
+  });
+}
+
+const MAX_LINKAGE_TARGETS_LENGTH = 300;
+const MAX_MUTED_LINKAGES = 200;
+
+/** Sparse optional linkage targets: whitespace-only and absent values never add a key. */
+function normalizeLinkageTargets(value) {
+  if (typeof value !== 'string') return '';
+  return value.trim().slice(0, MAX_LINKAGE_TARGETS_LENGTH).trim();
+}
+
+function normalizeMutedLinkages(value) {
+  if (!Array.isArray(value)) return [];
+  const out = [];
+  const seen = new Set();
+  for (const entry of value) {
+    if (typeof entry !== 'string') continue;
+    const id = entry.trim();
+    if (!id || id.length > 200 || seen.has(id)) continue;
+    seen.add(id);
+    out.push(id);
+    if (out.length >= MAX_MUTED_LINKAGES) break;
+  }
+  return out;
+}
+
+const MAX_LINKAGE_SUMMARIES = 200;
+const MAX_LINKAGE_SUMMARY_KEY = 200;
+const MAX_LINKAGE_SUMMARY_VALUE = 160;
+
+/** 稀疏规范化每条联动口诀的自定义摘要：trim 键值，丢弃非法项，并限制条数与长度。 */
+export function normalizeLinkageSummaries(raw) {
+  const out = {};
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return out;
+  let count = 0;
+  for (const [rawKey, rawValue] of Object.entries(raw)) {
+    if (count >= MAX_LINKAGE_SUMMARIES) break;
+    if (typeof rawValue !== 'string') continue;
+    const key = rawKey.trim();
+    const value = rawValue.trim();
+    if (!key || key.length > MAX_LINKAGE_SUMMARY_KEY) continue;
+    if (!value || value.length > MAX_LINKAGE_SUMMARY_VALUE) continue;
+    if (Object.prototype.hasOwnProperty.call(out, key)) continue;
+    out[key] = value;
+    count += 1;
+  }
+  return out;
+}
+
+/** Keep player linkage settings on skills/granted spells without touching legacy cards. */
+function normalizeLinkageFields(raw) {
+  const out = {};
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return out;
+  const linkageTargets = normalizeLinkageTargets(raw.linkageTargets);
+  if (linkageTargets) out.linkageTargets = linkageTargets;
+  const mutedLinkages = normalizeMutedLinkages(raw.mutedLinkages);
+  if (mutedLinkages.length) out.mutedLinkages = mutedLinkages;
+  return out;
 }
 
 export function createBlankCharacter(name = '未命名角色') {
@@ -188,8 +251,11 @@ export function normalizeSkill(raw) {
     const choice = Number(raw.costChoice);
     if (raw.costChoice !== null && raw.costChoice !== undefined && raw.costChoice !== '' && Number.isFinite(choice) && choice >= 0) skill.costChoice = choice;
     if (typeof raw.officialSkillId === 'string' && raw.officialSkillId) skill.officialSkillId = raw.officialSkillId.slice(0, 160);
+    const grantedBy = normalizeGrantedBy(raw.grantedBy);
+    if (grantedBy) skill.grantedBy = grantedBy;
     // Player edits for recognised formulas and attribute bonuses; absent on untouched skills.
     Object.assign(skill, skillTools.normalizeEffectState(raw));
+    Object.assign(skill, normalizeLinkageFields(raw));
     return skill;
   }
   // Compatibility for already-stored legacy API records. The browser no longer
@@ -203,6 +269,7 @@ export function normalizeSkill(raw) {
     favorite: Boolean(raw.favorite),
   };
   if (typeof raw.officialSkillId === 'string' && raw.officialSkillId) skill.officialSkillId = raw.officialSkillId.slice(0, 160);
+  Object.assign(skill, normalizeLinkageFields(raw));
   return skill;
 }
 
@@ -317,12 +384,89 @@ export function normalizeCharacter(raw, fallbackName = '未命名角色') {
     }
   }
 
+  // 旧卡无损迁移：历史 magicBaseSpells / magicCore.addedSpells / magicMarkers[].addedSpells
+  // 统一转换为标准 mofa 技能并挂上 grantedBy，随后旧数组恒为空。
+  function migrateLegacyGrant(rawGrant, grantedBy) {
+    if (!rawGrant || typeof rawGrant !== 'object' || Array.isArray(rawGrant)) return;
+    const normalized = normalizeGrantedSpell(rawGrant);
+    if (!normalized) return;
+    const existing = base.skills.find(skill => skill.id === normalized.id);
+    if (existing) {
+      if (!existing.grantedBy) existing.grantedBy = grantedBy;
+      return;
+    }
+    const skill = {
+      id: normalized.id,
+      name: normalized.name,
+      professionCode: 'mofa',
+      fields: normalized.fields,
+      notes: normalized.notes,
+      favorite: normalized.favorite,
+      equipped: normalized.equipped,
+    };
+    if (normalized.officialSkillId) skill.officialSkillId = normalized.officialSkillId;
+    skill.grantedBy = grantedBy;
+    // 额外法术与普通技能共用完整效果状态：bonusEnabled / effectOverrides / manualEffects / 联动字段。
+    Object.assign(skill, skillTools.normalizeEffectState(rawGrant));
+    base.skills.push(skill);
+  }
+  for (const grant of Array.isArray(rawSettings.magicBaseSpells) ? rawSettings.magicBaseSpells : []) {
+    migrateLegacyGrant(grant, { kind: 'base' });
+  }
+  if (base.skillSettings.magicCore && rawSettings.magicCore && typeof rawSettings.magicCore === 'object' && !Array.isArray(rawSettings.magicCore)) {
+    const coreId = base.skillSettings.magicCore.id;
+    for (const grant of Array.isArray(rawSettings.magicCore.addedSpells) ? rawSettings.magicCore.addedSpells : []) {
+      migrateLegacyGrant(grant, { kind: 'core', markerId: coreId });
+    }
+  }
+  const rawMarkers = Array.isArray(rawSettings.magicMarkers)
+    ? rawSettings.magicMarkers.filter(v => v && typeof v === 'object' && !Array.isArray(v))
+    : [];
+  const markerCount = Math.min(rawMarkers.length, base.skillSettings.magicMarkers.length);
+  for (let i = 0; i < markerCount; i += 1) {
+    const marker = base.skillSettings.magicMarkers[i];
+    for (const grant of Array.isArray(rawMarkers[i].addedSpells) ? rawMarkers[i].addedSpells : []) {
+      migrateLegacyGrant(grant, { kind: 'marker', markerId: marker.id });
+    }
+  }
+  // 保持旧读者结构：外层数组键保留，但所有法术统一沉淀在 character.skills[]。
+  base.skillSettings.magicBaseSpells = [];
+  if (base.skillSettings.magicCore) base.skillSettings.magicCore.addedSpells = [];
+  for (const marker of base.skillSettings.magicMarkers) marker.addedSpells = [];
+
+  // 绑定校验与孤儿自动解绑：归属不存在时只解除绑定并取消装配，技能与笔记始终保留。
+  const coreOwner = base.skillSettings.magicCore;
+  const markerIds = new Set(base.skillSettings.magicMarkers.map(marker => marker.id));
+  for (const skill of base.skills) {
+    if (!skill.grantedBy) continue;
+    const binding = normalizeGrantedBy(skill.grantedBy);
+    if (!binding) {
+      delete skill.grantedBy;
+      skill.equipped = false;
+      continue;
+    }
+    if (binding.kind === 'base') {
+      skill.grantedBy = { kind: 'base' };
+      continue;
+    }
+    if (binding.kind === 'core') {
+      if (coreOwner) skill.grantedBy = { kind: 'core', markerId: coreOwner.id };
+      else { delete skill.grantedBy; skill.equipped = false; }
+      continue;
+    }
+    if (markerIds.has(binding.markerId)) skill.grantedBy = { kind: 'marker', markerId: binding.markerId };
+    else { delete skill.grantedBy; skill.equipped = false; }
+  }
+
   base.classCore = { description: text(raw.classCore && typeof raw.classCore === 'object' ? raw.classCore.description : '') };
   base.customTraits = normalizeRecordTraits(raw.customTraits);
   base.featureNotes = {};
   if (raw.featureNotes && typeof raw.featureNotes === 'object' && !Array.isArray(raw.featureNotes)) {
     for (const [key, value] of Object.entries(raw.featureNotes)) if (typeof value === 'string' && key.length <= 120) base.featureNotes[key] = value;
   }
+  // 每条联动口诀的自定义摘要同样是稀疏扩展字段：没有有效条目时不挂键。
+  const linkageSummaries = normalizeLinkageSummaries(raw.linkageSummaries);
+  if (Object.keys(linkageSummaries).length) base.linkageSummaries = linkageSummaries;
 
   const seenFormatIds = new Set();
   base.itemFormats = [];

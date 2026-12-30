@@ -10,7 +10,7 @@
   "scripts": {
     "start": "node src/server.mjs",
     "dev": "node --watch src/server.mjs",
-    "test": "node --test test/api.test.mjs test/sdk.test.mjs test/items.test.mjs test/skills.test.mjs test/mechanics.test.mjs test/growth.test.mjs test/magic.test.mjs test/formula.test.mjs test/skill-tools.test.mjs test/skill-bonus.test.mjs test/xlsx-import.test.mjs test/frontend.test.mjs test/copy.test.mjs test/item-tools.test.mjs test/images.test.mjs",
+    "test": "node --test test/api.test.mjs test/sdk.test.mjs test/items.test.mjs test/skills.test.mjs test/mechanics.test.mjs test/growth.test.mjs test/magic.test.mjs test/formula.test.mjs test/dice-formula.test.mjs test/linkage.test.mjs test/skill-tools.test.mjs test/skill-bonus.test.mjs test/xlsx-import.test.mjs test/frontend.test.mjs test/copy.test.mjs test/item-tools.test.mjs test/images.test.mjs",
     "sync:skills": "node src/cli.mjs sync-skills",
     "sync:items": "node src/cli.mjs sync-items"
   }
